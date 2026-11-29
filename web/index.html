@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071b31">
+  <title>Ancient Seas — Un océano prehistórico para explorar</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #061525; color: #edf6ff; }
+    .shell { min-height: 100vh; display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 12px 22px; border-bottom: 1px solid #265271; background: #092037; }
+    h1 { margin: 0; font-size: 1.2rem; letter-spacing: .025em; }
+    .subtitle { margin: 4px 0 0; color: #b7d4e8; font-size: .82rem; }
+    button { border: 0; border-radius: 9px; padding: 12px 20px; font: inherit;
+      font-weight: 700; background: #56d4a5; color: #052719; cursor: pointer; }
+    button:hover:not(:disabled), button:focus-visible { background: #8af0ca; }
+    button:disabled { opacity: .5; cursor: progress; }
+    main { flex: 1; position: relative; min-height: 650px; background: #061525; }
+    #game { position: absolute; inset: 0; overflow: hidden; }
+    #placeholder { position: absolute; inset: 0; display: flex; align-items: center;
+      justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
+    #placeholder[hidden] { display: none; }
+    #placeholder > div { max-width: 480px; background: #09223acc; padding: 22px;
+      border-radius: 12px; border: 1px solid #2b5673; }
+    #placeholder p { line-height: 1.55; color: #c0d9eb; margin: .5em 0; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 10px 20px; background: #092037; border-top: 1px solid #265271;
+      font-size: .8rem; color: #c6dfef; }
+    a { color: #91d8ff; }
+    #status { margin: 0; }
+    @media (max-width: 700px) {
+      header { align-items: flex-start; flex-direction: column; }
+      main { min-height: 620px; }
+    }
+  </style>
+  <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div><h1>ANCIENT SEAS</h1>
+      <p class="subtitle">Un océano prehistórico para explorar · Java 17 / Swing</p></div>
+      <button id="start" type="button">Iniciar juego</button>
+    </header>
+    <main aria-label="Área de la aplicación Ancient Seas">
+      <div id="game"></div>
+      <div id="placeholder"><div>
+        <strong>Explora el océano del Cretácico</strong>
+        <p>Presiona «Iniciar juego» para cargar Ancient Seas. La primera carga puede tardar porque se descarga el entorno Java.</p>
+        <p>Recomendado: computador con teclado y navegador actualizado.</p>
+      </div></div>
+    </main>
+    <footer>
+      <p id="status" role="status" aria-live="polite">Listo para iniciar.</p>
+      <span>Los guardados se conservan en este navegador · <a href="https://cheerpj.com/" target="_blank" rel="noopener noreferrer">Built with CheerpJ</a></span>
+    </footer>
+  </div>
+  <script type="module">
+    const button = document.getElementById('start');
+    const status = document.getElementById('status');
+    const placeholder = document.getElementById('placeholder');
+    let started = false;
+
+    button.addEventListener('click', async () => {
+      if (started) return;
+      started = true;
+      button.disabled = true;
+      button.textContent = 'Cargando…';
+      status.textContent = 'Preparando Java 17 y el entorno gráfico…';
+      try {
+        await cheerpjInit({ version: 17 });
+        cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
+        placeholder.hidden = true;
+        status.textContent = 'Iniciando Ancient Seas…';
+        // /app/ sirve el JAR de GitHub Pages; /files/ es persistente en el navegador.
+        await cheerpjRunJar('/app/ancient-seas.jar', '/files/ancient-seas/data');
+        status.textContent = 'La aplicación terminó su ejecución.';
+        button.textContent = 'Juego finalizado';
+      } catch (error) {
+        console.error('No se pudo iniciar Ancient Seas:', error);
+        status.textContent = 'No se pudo iniciar el juego. Revisa la consola del navegador.';
+        button.textContent = 'Reintentar';
+        button.disabled = false;
+        started = false;
+        placeholder.hidden = false;
+      }
+    });
+  </script>
+</body>
+</html>
