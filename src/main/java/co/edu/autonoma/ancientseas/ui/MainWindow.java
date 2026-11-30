@@ -291,7 +291,8 @@ public final class MainWindow extends JFrame {
         char[] pin = field.getPassword();
         boolean allowed;
         try {
-            allowed = services.verifyAdminPin(pin);
+            allowed = BusyTask.run(this, "Administración del museo", "Comprobando el PIN…", RuntimeException.class,
+                    () -> services.verifyAdminPin(pin));
         } finally {
             Arrays.fill(pin, '\0');
         }

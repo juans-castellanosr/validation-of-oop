@@ -283,7 +283,10 @@ final class CatalogAdminDialog extends JDialog {
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            actions.changePin(a);
+            BusyTask.run(this, "Cambiar PIN", "Guardando el nuevo PIN…", IOException.class, () -> {
+                actions.changePin(a);
+                return null;
+            });
             JOptionPane.showMessageDialog(this, "PIN cambiado.", "Cambiar PIN", JOptionPane.INFORMATION_MESSAGE);
         } catch (IllegalArgumentException e) {
             JOptionPane.showMessageDialog(this, "El PIN debe tener de 4 a 12 números.", "Cambiar PIN",
