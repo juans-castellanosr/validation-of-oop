@@ -8,9 +8,10 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * Protects the administration mode with a numeric PIN. Only a salted PBKDF2 hash is stored, and
- * it is compared in constant time. Instances are immutable and never keep a PIN array; the caller
- * owns, and should wipe, the arrays it passes in.
+ * Protects the administration mode with a numeric PIN. Only a salted PBKDF2-HMAC-SHA256 hash is stored,
+ * and it is compared in constant time. The protection for {@link #DEFAULT_PIN} derives its hash the first
+ * time it is needed, so starting the application costs nothing. Instances are thread-safe and never keep a
+ * PIN array; the caller owns, and should wipe, the arrays it passes in.
  */
 public final class AdminAccess {
 
@@ -20,7 +21,8 @@ public final class AdminAccess {
 
     private static final String SCHEME = "pbkdf2-sha256";
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
-    private static final int ITERATIONS = 120_000;
+    private static final int ITERATIONS = 600_000;
+    private static final String ITERATIONS_PROPERTY = "ancientseas.pinIterations";
     private static final int MAX_ITERATIONS = 2_000_000;
     private static final int SALT_BYTES = 16;
     private static final int HASH_BYTES = 32;
@@ -28,7 +30,7 @@ public final class AdminAccess {
 
     private final int iterations;
     private final byte[] salt;
-    private final byte[] hash;
+    private byte[] hash;
 
     private AdminAccess(int iterations, byte[] salt, byte[] hash) {
         this.iterations = iterations;
@@ -37,7 +39,10 @@ public final class AdminAccess {
     }
 
     /**
-     * Creates the protection for a new PIN, with a fresh random salt.
+     * Creates the protection for a new PIN, with a fresh random salt. The hash uses the 600 000 PBKDF2
+     * iterations recommended by OWASP, unless the system property {@code ancientseas.pinIterations} gives
+     * another valid count; the browser edition lowers it because PBKDF2 there runs far slower and its PIN only
+     * keeps visitors out of the editor of that browser's own copy of the data.
      *
      * @param pin the digits chosen by staff
      * @return the protection that accepts exactly that PIN
@@ -51,16 +56,25 @@ public final class AdminAccess {
         }
         byte[] salt = new byte[SALT_BYTES];
         RANDOM.nextBytes(salt);
-        return new AdminAccess(ITERATIONS, salt, derive(pin, salt, ITERATIONS));
+        int iterations = newHashIterations();
+        return new AdminAccess(iterations, salt, derive(pin, salt, iterations));
+    }
+
+    private static int newHashIterations() {
+        int configured = Integer.getInteger(ITERATIONS_PROPERTY, ITERATIONS);
+        return configured >= 1 && configured <= MAX_ITERATIONS ? configured : ITERATIONS;
     }
 
     /**
-     * Creates the protection used when nothing was stored yet.
+     * Creates the protection used when nothing was stored yet. Its hash is derived on the first
+     * {@link #verify} or {@link #encode}, not here.
      *
      * @return protection for {@link #DEFAULT_PIN}
      */
     public static AdminAccess withDefaultPin() {
-        return fromPin(DEFAULT_PIN.toCharArray());
+        byte[] salt = new byte[SALT_BYTES];
+        RANDOM.nextBytes(salt);
+        return new AdminAccess(newHashIterations(), salt, null);
     }
 
     /**
@@ -105,7 +119,17 @@ public final class AdminAccess {
         if (!isWellFormed(pin)) {
             return false;
         }
-        return MessageDigest.isEqual(hash, derive(pin, salt, iterations));
+        return MessageDigest.isEqual(hash(), derive(pin, salt, iterations));
+    }
+
+    /**
+     * Tells whether this protection is weaker than the one a new PIN would get now, so it should be
+     * replaced by a fresh hash of the same PIN after a successful {@link #verify}.
+     *
+     * @return {@code true} if the stored iteration count is below the current one
+     */
+    public boolean needsRehash() {
+        return iterations < newHashIterations();
     }
 
     /**
@@ -115,7 +139,14 @@ public final class AdminAccess {
      */
     public String encode() {
         Base64.Encoder base64 = Base64.getEncoder();
-        return SCHEME + "$" + iterations + "$" + base64.encodeToString(salt) + "$" + base64.encodeToString(hash);
+        return SCHEME + "$" + iterations + "$" + base64.encodeToString(salt) + "$" + base64.encodeToString(hash());
+    }
+
+    private synchronized byte[] hash() {
+        if (hash == null) {
+            hash = derive(DEFAULT_PIN.toCharArray(), salt, iterations);
+        }
+        return hash;
     }
 
     private static boolean isWellFormed(char[] pin) {
