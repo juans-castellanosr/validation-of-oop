@@ -34,7 +34,7 @@ Para hacer una copia de seguridad basta copiar la carpeta completa.
 
 En el menú, **Administración del museo** pide un PIN, que al principio es **1234**. Es una protección para que los niños no entren al editor, no una defensa contra alguien con acceso a los archivos.
 
-Para cambiarlo: dentro de la ventana de administración, **Cambiar PIN**. Debe tener de **4 a 12 dígitos** (solo números) y se escribe dos veces. El PIN no se guarda: `admin.properties` contiene una huella con sal (PBKDF2), de modo que copiar la carpeta no revela el número.
+Para cambiarlo: dentro de la ventana de administración, **Cambiar PIN**. Debe tener de **4 a 12 dígitos** (solo números) y se escribe dos veces. El PIN no se guarda: `admin.properties` contiene una huella con sal (PBKDF2 con 600 000 iteraciones, como recomienda OWASP), de modo que copiar la carpeta no revela el número. Un PIN guardado por una versión anterior se actualiza a ese costo la próxima vez que se entra con él. En la [edición web](publicacion-cheerpj.md) el PIN también se puede cambiar, pero se guarda solo en ese navegador y con una huella más liviana.
 
 Si `admin.properties` se daña, el juego vuelve al PIN 1234 y avisa al personal. Cámbielo en cuanto pueda. Si olvidó el PIN, borre `admin.properties` y vuelva a empezar con 1234.
 

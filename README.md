@@ -4,6 +4,8 @@ Juego educativo para la sala de océanos antiguos del Museo Regional de Ciencias
 
 Proyecto final de **Programación Orientada a Objetos (103018)**, Universidad Autónoma de Manizales. Autor: **Juan Sebastián Castellanos Rivillas**.
 
+También se puede jugar en el navegador, sin instalar Java, en <https://juans-castellanosr.github.io/validation-of-oop/>. Esa edición ejecuta el mismo JAR con CheerpJ y guarda los datos en cada navegador; los detalles están en [Publicación web con CheerpJ](docs/publicacion-cheerpj.md).
+
 ## Requisitos
 
 - Java 17 o posterior para ejecutar y para compilar. El _wrapper_ de Gradle está incluido.
@@ -84,5 +86,6 @@ Las filas inválidas se omiten y se informan con su número; las columnas descon
 - [Manual del visitante](docs/manual-visitante.md) y [manual del administrador](docs/manual-administrador.md)
 - [Fuentes y licencias](docs/fuentes.md)
 - [Registro de prompts](docs/registro-prompts.md)
+- [Publicación web con CheerpJ](docs/publicacion-cheerpj.md)
 
 [figma]: https://www.figma.com/design/DTPk4klHXuG0AKrn12FBri/OOP-103018-Ancient-Seas

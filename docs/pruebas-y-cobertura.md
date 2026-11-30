@@ -72,12 +72,12 @@ Casos representativos de cada área:
 - **Accesibilidad.** Contraste AA de todos los pares de texto y fondo (incluidos el estado deshabilitado, los avisos del HUD y el texto sobre el panel translúcido en el peor caso); los tonos de hover y pulsación nunca pierden contraste; opciones de accesibilidad guardadas y cargadas; valores inválidos que vuelven al valor normal con aviso; archivos anteriores sin las opciones nuevas; la partida de ejemplo incluida sigue abriendo.
 - **Dibujo.** Cada forma corporal tiene un pintor que dibuja algo en tamaño pequeño, mediano y grande; un cuadro completo de una partida real se dibuja sin pantalla, con efectos y en pausa; dibujar nunca cambia el estado del juego; el océano del menú se dibuja con y sin movimiento reducido.
 - **Ecosistema.** Partidas aceleradas sin interfaz, con tres semillas y límite de tiempo: las presas se renuevan sin superar los límites ni extinguirse, solo los cazadores que comen reptiles pueden atacar a una cría de Archelon, y una estrategia sensata puede ganar en las tres dificultades: la prueba exige al menos 2 victorias de 3 partidas en cada una.
-- **Administración.** PIN correcto e incorrecto, PIN mal formado, codificación de ida y vuelta.
+- **Administración.** PIN correcto e incorrecto, PIN mal formado, codificación de ida y vuelta, costo configurable de las huellas nuevas y detección de huellas que necesitan actualizarse.
 - **Entregable.** Sobre una copia de `build/deliverables/app/data`: la carpeta entregada no trae partidas, el primer arranque no encuentra ninguna partida guardada, una partida guardada se reanuda tras reiniciar y la partida de `examples/` sigue abriendo al copiarla a `saves/`.
 
 ## Cobertura obtenida
 
-JaCoCo 0.8.14, 212 pruebas aprobadas en `./gradlew clean build`, más las 4 de `deliverablesTest`, que no entran en el informe:
+JaCoCo 0.8.14, 220 pruebas aprobadas en `./gradlew clean build`, más las 4 de `deliverablesTest`, que no entran en el informe:
 
 | Paquete       | Líneas cubiertas |
 | ------------- | ---------------- |
@@ -86,15 +86,15 @@ JaCoCo 0.8.14, 212 pruebas aprobadas en `./gradlew clean build`, más las 4 de `
 | `simulation`  | 99 %             |
 | `persistence` | 98 %             |
 | `model`       | 98 %             |
-| `admin`       | 95 %             |
+| `admin`       | 96 %             |
 | `game`        | 95 %             |
 | `ui`          | 31 %             |
-| `app`         | 27 %             |
-| **Total**     | 58,9 %           |
+| `app`         | 36 %             |
+| **Total**     | 59,2 %           |
 
-- **Total:** 58,9 % de líneas (2.749 de 4.664) y 62,0 % de ramas (839 de 1.354).
+- **Total:** 59,2 % de líneas (2.778 de 4.695) y 62,1 % de ramas (855 de 1.376).
 - **`ui`:** se prueban sin pantalla el tema de colores, la nota de coexistencia y todo el dibujo del océano y las criaturas. Las ventanas y los diálogos se verificaron con la aplicación real.
-- **`app`:** `FileMuseumServicesTest` prueba el guardado del catálogo, la copia de seguridad y la persistencia tras reiniciar. El arranque se verificó ejecutando el JAR.
+- **`app`:** `FileMuseumServicesTest` prueba el guardado del catálogo, la copia de seguridad, la persistencia tras reiniciar, la copia de las exportaciones a la carpeta de descargas de la edición web, el costo de la huella del PIN en esa edición y la actualización de las huellas de PIN antiguas. El arranque se verificó ejecutando el JAR.
 
 La lógica del juego está entre el 94 % y el 100 %. El total baja por la interfaz gráfica, como se explica abajo.
 

@@ -45,10 +45,12 @@ classDiagram
   }
   class DataDirectory {
     -DEFAULT_FOLDER : String$
+    -DOWNLOADS_PROPERTY : String$
     -root : Path
     +DataDirectory(root : Path)
     +adminFile() Path
     +defaultLocation()$ DataDirectory
+    +downloadsDirectory() Optional~Path~
     +exportsDirectory() Path
     +logFile() Path
     +root() Path
