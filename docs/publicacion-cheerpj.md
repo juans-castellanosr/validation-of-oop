@@ -20,6 +20,17 @@ En la edición web el PIN también empieza en **1234** y se cambia igual, con **
 
 En ambas ediciones el PIN por defecto calcula su huella solo cuando alguien intenta entrar a la administración, no al abrir el juego.
 
+## Rendimiento
+
+CheerpJ ejecuta todos los hilos de Java en un solo hilo del navegador y no interrumpe a un hilo ocupado, y dibuja cada operación de Java2D por software, con un costo que crece con los píxeles de la pantalla. Por eso el mismo JAR que en escritorio va a 60 FPS es mucho más lento en el navegador, sobre todo en pantallas de alta densidad. Para reducir ese costo sin cambiar cómo se ve el juego:
+
+- El fondo fijo del océano y el brillo de cada animal se dibujan una vez a la resolución real de la pantalla y luego solo se copian. Antes el fondo se guardaba a la mitad de resolución en pantallas de densidad 2, se veía borroso y copiarlo costaba unos 235 ms por fotograma.
+- Las hojas de las algas usan el color que su degradado tiene a esa altura, en lugar de un degradado por hoja.
+- Las animaciones del menú y de la pantalla final avanzan con el tiempo real, así que van a la misma velocidad aunque el navegador dibuje menos fotogramas.
+- La huella del PIN se calcula fuera del hilo de la interfaz y en tramos cortos, con el mensaje «Comprobando el PIN…», para que la página no se congele. En el navegador la comprobación tarda un poco más porque comparte el hilo con las animaciones.
+
+Mediciones en Chromium sin GPU (WSL2), ventana de 1400 × 767: el menú pasó de 14 a 18 FPS y la partida de 6 a 9 FPS con densidad 1; con densidad 2, el menú pasó de 3 a 8 FPS y la partida de 2 a 3 FPS. El objetivo de 60 FPS en el navegador sigue pendiente: en ese entorno, un repintado de Swing vacío en CheerpJ solo llega a unos 40 FPS.
+
 ## Limitaciones
 
 - Los datos son de cada navegador: no se comparten entre visitantes ni entre equipos, y se pierden si se borran los datos del sitio o se usa una ventana privada.
@@ -27,6 +38,7 @@ En ambas ediciones el PIN por defecto calcula su huella solo cuando alguien inte
 - La primera carga descarga el entorno de Java y en las pruebas tardó cerca de un minuto en mostrar el menú; las siguientes aprovechan la caché del navegador.
 - La edición web usa CheerpJ Community Edition, gratuita para uso personal y no comercial, como este proyecto académico. La página muestra la atribución "Built with CheerpJ".
 - Se probó en Chromium. Firefox y Safari no se probaron.
+- La fluidez depende de la velocidad del procesador y de la densidad de la pantalla, no de la tarjeta gráfica, porque CheerpJ dibuja por software. Con zoom del 150 % o 200 % el juego va más lento que al 100 %.
 
 ## Mantenimiento
 
