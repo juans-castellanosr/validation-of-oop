@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071b31">
+  <link rel="icon" href="data:,">
   <title>Ancient Seas — Un océano prehistórico para explorar</title>
   <style>
     :root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
@@ -64,6 +65,12 @@
     const placeholder = document.getElementById('placeholder');
     let started = false;
 
+    // /app/ is the root of the web server (CheerpJ virtual filesystem), so the JAR path must include
+    // the site's sub-path, e.g. /app/validation-of-oop/ancient-seas.jar on GitHub Pages.
+    const jarPath = '/app' + new URL('ancient-seas.jar', location.href).pathname;
+    // /files/ is the writable storage kept by this browser (IndexedDB).
+    const dataFolder = '/files/ancient-seas/data';
+
     button.addEventListener('click', async () => {
       if (started) return;
       started = true;
@@ -71,14 +78,25 @@
       button.textContent = 'Cargando…';
       status.textContent = 'Preparando Java 17 y el entorno gráfico…';
       try {
-        await cheerpjInit({ version: 17 });
+        await cheerpjInit({
+          version: 17,
+          javaProperties: [
+            // PBKDF2 runs far slower here and the PIN only guards this browser's own data, which anyone
+            // with the browser can read: a local barrier, not server authentication.
+            'ancientseas.pinIterations=1000',
+            // Files written to /files/downloads/ are downloaded to the visitor's computer.
+            'ancientseas.downloadsDir=/files/downloads',
+          ],
+        });
         cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
         placeholder.hidden = true;
-        status.textContent = 'Iniciando Ancient Seas…';
-        // /app/ sirve el JAR de GitHub Pages; /files/ es persistente en el navegador.
-        await cheerpjRunJar('/app/ancient-seas.jar', '/files/ancient-seas/data');
-        status.textContent = 'La aplicación terminó su ejecución.';
-        button.textContent = 'Juego finalizado';
+        button.textContent = 'En ejecución';
+        status.textContent = 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.';
+        const exitCode = await cheerpjRunJar(jarPath, dataFolder);
+        status.textContent = exitCode === 0
+          ? 'Ancient Seas se cerró. Recarga la página para volver a jugar.'
+          : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`;
+        button.textContent = 'Juego cerrado';
       } catch (error) {
         console.error('No se pudo iniciar Ancient Seas:', error);
         status.textContent = 'No se pudo iniciar el juego. Revisa la consola del navegador.';
