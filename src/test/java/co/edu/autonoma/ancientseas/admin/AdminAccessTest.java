@@ -54,6 +54,56 @@ class AdminAccessTest {
     }
 
     @Test
+    void newHashesUseTheConfiguredCostAndStoredOnesKeepTheirOwn() {
+        AdminAccess desktop = AdminAccess.fromPin("2468".toCharArray());
+        System.setProperty("ancientseas.pinIterations", "1000");
+        try {
+            AdminAccess browser = AdminAccess.fromPin("2468".toCharArray());
+
+            assertTrue(browser.encode().startsWith("pbkdf2-sha256$1000$"));
+            assertTrue(browser.verify("2468".toCharArray()));
+            assertTrue(desktop.encode().startsWith("pbkdf2-sha256$600000$"));
+            assertTrue(desktop.verify("2468".toCharArray()));
+        } finally {
+            System.clearProperty("ancientseas.pinIterations");
+        }
+    }
+
+    @Test
+    void anInvalidConfiguredCostFallsBackToTheDefault() {
+        System.setProperty("ancientseas.pinIterations", "0");
+        try {
+            assertTrue(AdminAccess.fromPin("2468".toCharArray()).encode().startsWith("pbkdf2-sha256$600000$"));
+        } finally {
+            System.clearProperty("ancientseas.pinIterations");
+        }
+    }
+
+    @Test
+    void aWeakerStoredHashAsksToBeReplacedButAFreshOneDoesNot() {
+        System.setProperty("ancientseas.pinIterations", "120000");
+        AdminAccess legacy;
+        try {
+            legacy = AdminAccess.parse(AdminAccess.fromPin("2468".toCharArray()).encode());
+        } finally {
+            System.clearProperty("ancientseas.pinIterations");
+        }
+
+        assertTrue(legacy.verify("2468".toCharArray()));
+        assertTrue(legacy.needsRehash());
+        assertFalse(AdminAccess.fromPin("2468".toCharArray()).needsRehash());
+        assertFalse(AdminAccess.withDefaultPin().needsRehash());
+    }
+
+    @Test
+    void theDefaultProtectionEncodesAHashThatStillAcceptsTheDefaultPin() {
+        AdminAccess restored = AdminAccess.parse(AdminAccess.withDefaultPin().encode());
+
+        assertTrue(restored.verify(AdminAccess.DEFAULT_PIN.toCharArray()));
+        assertFalse(restored.verify("4321".toCharArray()));
+    }
+
+    @Test
     void sameSecretGetsDifferentSalts() {
         char[] pin = "1234".toCharArray();
 

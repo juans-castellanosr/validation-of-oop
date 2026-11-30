@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The folder holding everything staff may edit or back up; resolved from a caller-given path so the installation is portable.
@@ -13,6 +14,7 @@ import java.util.List;
 public final class DataDirectory {
 
     private static final String DEFAULT_FOLDER = "data";
+    private static final String DOWNLOADS_PROPERTY = "ancientseas.downloadsDir";
 
     private final Path root;
 
@@ -68,6 +70,17 @@ public final class DataDirectory {
     /** {@return the folder of exported XML files} */
     public Path exportsDirectory() {
         return root.resolve("exports");
+    }
+
+    /**
+     * Returns the folder whose files are handed to the user as downloads, named by the system property
+     * {@code ancientseas.downloadsDir}. Only the browser edition sets it; the desktop edition has none.
+     *
+     * @return the downloads folder, or empty when there is none
+     */
+    public Optional<Path> downloadsDirectory() {
+        String folder = System.getProperty(DOWNLOADS_PROPERTY);
+        return folder == null || folder.isBlank() ? Optional.empty() : Optional.of(Path.of(folder));
     }
 
     /**

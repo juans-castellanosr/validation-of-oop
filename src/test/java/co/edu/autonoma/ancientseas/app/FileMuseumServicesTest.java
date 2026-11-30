@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import co.edu.autonoma.ancientseas.TestSpecies;
+import co.edu.autonoma.ancientseas.admin.AdminAccess;
 import co.edu.autonoma.ancientseas.catalog.SpeciesCatalog;
 import co.edu.autonoma.ancientseas.persistence.DataDirectory;
 import java.nio.charset.StandardCharsets;
@@ -71,5 +72,65 @@ class FileMuseumServicesTest {
         try (Stream<Path> files = Files.list(dir)) {
             assertEquals(0, files.filter(p -> p.getFileName().toString().endsWith(".bak")).count());
         }
+    }
+
+    @Test
+    void exportsStayInTheDataFolderWhenNoDownloadsFolderIsConfigured() throws Exception {
+        Path exported = open().exportScores();
+
+        assertEquals(dir.resolve("exports").resolve(exported.getFileName()), exported);
+        assertTrue(Files.exists(exported));
+    }
+
+    @Test
+    void aConfiguredDownloadsFolderReceivesOnlyTheFinishedExport() throws Exception {
+        Path downloads = dir.resolve("descargas");
+        System.setProperty("ancientseas.downloadsDir", downloads.toString());
+        try {
+            Path exported = open().exportScores();
+
+            assertEquals(downloads.resolve(exported.getFileName()), exported);
+            assertTrue(Files.exists(dir.resolve("exports").resolve(exported.getFileName())));
+            try (Stream<Path> files = Files.list(downloads)) {
+                assertEquals(List.of(exported), files.toList(), "no temporary file may reach the downloads");
+            }
+        } finally {
+            System.clearProperty("ancientseas.downloadsDir");
+        }
+    }
+
+    @Test
+    void aPinChangedWithTheWebCostKeepsThatCostAndReplacesTheDefault() throws Exception {
+        System.setProperty("ancientseas.pinIterations", "1000");
+        try {
+            open().changeAdminPin("5678".toCharArray());
+            Path stored = dir.resolve("admin.properties");
+            String before = Files.readString(stored);
+            assertTrue(before.contains("$1000$"));
+
+            FileMuseumServices restarted = open();
+
+            assertTrue(restarted.verifyAdminPin("5678".toCharArray()));
+            assertFalse(restarted.verifyAdminPin(AdminAccess.DEFAULT_PIN.toCharArray()));
+            assertEquals(before, Files.readString(stored), "a hash at the current cost must not be rewritten");
+        } finally {
+            System.clearProperty("ancientseas.pinIterations");
+        }
+    }
+
+    @Test
+    void aLegacyPinHashIsUpgradedAfterASuccessfulLogin() throws Exception {
+        System.setProperty("ancientseas.pinIterations", "120000");
+        try {
+            open().changeAdminPin("2468".toCharArray());
+        } finally {
+            System.clearProperty("ancientseas.pinIterations");
+        }
+        assertTrue(Files.readString(dir.resolve("admin.properties")).contains("$120000$"));
+
+        assertTrue(open().verifyAdminPin("2468".toCharArray()));
+
+        assertTrue(Files.readString(dir.resolve("admin.properties")).contains("$600000$"));
+        assertTrue(open().verifyAdminPin("2468".toCharArray()), "the upgraded PIN must still work after a restart");
     }
 }

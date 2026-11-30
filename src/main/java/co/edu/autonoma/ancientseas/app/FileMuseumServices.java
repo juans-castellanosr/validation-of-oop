@@ -133,7 +133,16 @@ final class FileMuseumServices implements MuseumServices {
 
     @Override
     public boolean verifyAdminPin(char[] pin) {
-        return admin.verify(pin);
+        boolean allowed = admin.verify(pin);
+        if (allowed && admin.needsRehash()) {
+            try {
+                changeAdminPin(pin);
+                LOG.info("Stored administration PIN hash upgraded to the current cost");
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Could not upgrade the stored administration PIN hash", e);
+            }
+        }
+        return allowed;
     }
 
     @Override
@@ -228,13 +237,22 @@ final class FileMuseumServices implements MuseumServices {
     public synchronized Path exportScores() throws IOException {
         Path file = data.exportsDirectory().resolve("puntuaciones-" + FILE_STAMP.format(LocalDateTime.now()) + ".xml");
         exporter.exportScores(List.copyOf(history), file);
-        return file;
+        return offerDownload(file);
     }
 
     @Override
     public Path exportReport(ScoreEntry result, Map<String, Integer> census) throws IOException {
         Path file = data.exportsDirectory().resolve("expedicion-" + FILE_STAMP.format(result.playedAt()) + ".xml");
         exporter.exportExpeditionReport(result, census, catalog, file);
-        return file;
+        return offerDownload(file);
+    }
+
+    private Path offerDownload(Path file) throws IOException {
+        Optional<Path> downloads = data.downloadsDirectory();
+        if (downloads.isEmpty()) {
+            return file;
+        }
+        Files.createDirectories(downloads.get());
+        return Files.copy(file, downloads.get().resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
     }
 }

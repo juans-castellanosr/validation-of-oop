@@ -45,6 +45,7 @@ classDiagram
     +leaderboard() Leaderboard
     -loadCatalog() SpeciesCatalog
     -modified(file : Path)$ FileTime
+    -offerDownload(file : Path) Path
     +recordError(message : String, error : Throwable) void
     +recordEvent(message : String) void
     +recordScore(entry : ScoreEntry) void

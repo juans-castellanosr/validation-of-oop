@@ -1,49 +1,33 @@
-# Publicar Ancient Seas con CheerpJ y GitHub Pages
+# Publicación web con CheerpJ
 
-## Qué hace esta integración
+La edición web de Ancient Seas está en <https://juans-castellanosr.github.io/validation-of-oop/>. Ejecuta en el navegador el mismo JAR de Java 17 que la edición de escritorio, con [CheerpJ 5.0](https://cheerpj.com/), así que el código del juego es el mismo y `java -jar` sigue funcionando igual.
 
-GitHub Actions compila el JAR Java 17 y lo publica con `web/index.html`.
-CheerpJ 5.0 carga el JAR en el navegador como una aplicación Swing.
+## Cómo se publica
 
-## Activar GitHub Pages
+El workflow `.github/workflows/deploy-cheerpj-pages.yml` se ejecuta con cada _push_ a `main` (o a mano desde **Actions**). Compila y prueba el proyecto con `./gradlew build`, comprueba que el JAR tenga la clase principal y el catálogo, y publica en GitHub Pages un sitio con dos archivos: `index.html` (el lanzador de `web/index.html`) y `ancient-seas.jar`. Para que funcione, el repositorio debe tener **Settings > Pages > Source** en **GitHub Actions**.
 
-1. Fusionar la rama `feature/cheerpj-github-pages` con `main`.
-2. En GitHub, abrir **Settings > Pages** del repositorio.
-3. En **Build and deployment > Source**, seleccionar **GitHub Actions**.
-4. Ir a **Actions** y comprobar el workflow "Publicar Ancient Seas en GitHub Pages (CheerpJ)". Si es necesario, ejecutarlo desde `main` mediante **Run workflow**.
-5. Después de una publicación exitosa, abrir:
-   https://juans-castellanosr.github.io/validation-of-oop/
+## Cómo funciona en el navegador
 
-## Cómo funciona
+- El lanzador inicia CheerpJ con Java 17 y ejecuta el JAR desde `/app/<ruta del sitio>/ancient-seas.jar`. En CheerpJ, `/app/` es la raíz del servidor, por eso la ruta incluye `/validation-of-oop/`.
+- Los datos del juego (catálogo, ajustes, partidas, puntuaciones y registro) quedan en `/files/ancient-seas/data`, que CheerpJ guarda en el almacenamiento del navegador (IndexedDB). En el primer arranque se copian el catálogo y los ajustes incluidos en el JAR.
+- Cada exportación se guarda como siempre en `data/exports` y además se copia a `/files/downloads`, cuyos archivos el navegador descarga al computador del visitante. El lanzador lo activa con la propiedad de Java `ancientseas.downloadsDir=/files/downloads`, que la edición de escritorio no usa.
 
-- Runtime: CheerpJ 5.0, Java 17.
-- Archivo del juego: `/app/ancient-seas.jar`, servido por GitHub Pages en modo lectura.
-- Carpeta de datos: `/files/ancient-seas/data`, creada por Java y persistente por navegador (IndexedDB).
-- El JAR incluye `src/main/resources/data/species.csv` y `settings.properties`: `DataDirectory.seedIfMissing()` los copia a la carpeta de datos durante el primer inicio.
-- El workflow ejecuta `./gradlew --no-daemon test jar` antes de preparar el artefacto de Pages.
-- La página incorpora la atribución "Built with CheerpJ".
+## PIN de administración
 
-## Limitaciones y precauciones
+En la edición de escritorio el PIN se guarda como una huella PBKDF2-HMAC-SHA256 con sal y 600 000 iteraciones, el mínimo que recomienda OWASP. Si un PIN guardado usa menos iteraciones, se vuelve a guardar con el costo actual la próxima vez que alguien entra con él.
 
-- La compatibilidad real de cada ruta Swing, `java.util.logging.FileHandler`, XML, CSV, directorios y partidas debe verificarse en navegador. No se ha ejecutado una prueba en CheerpJ en esta preparación.
-- Datos, guardados, PIN y puntuaciones son **locales de cada navegador**. No hay sincronización multiusuario ni servidor que reciba los cambios.
-- El PIN de administración no protege recursos compartidos ni equivale a autorización de servidor: cada visitante tiene su propia copia local.
-- Si el usuario borra el almacenamiento del sitio o usa incógnito, puede perder sus partidas.
-- Los XML que se generan dentro de `/files/ancient-seas/data/exports/` están en el sistema de archivos virtual. Para exportarlos directamente al PC, adaptar la ruta a `/files/downloads/` o implementar un botón de descarga con `cjFileBlob`.
-- GitHub Pages no garantiza por sí solo que el navegador cargue CheerpJ si una política de red bloquea su CDN.
-- No incluir datos personales, PINs privados ni partidas de usuarios reales en el repositorio público.
+En la edición web el PIN también empieza en **1234** y se cambia igual, con **Cambiar PIN**. El nuevo PIN se guarda en `admin.properties` dentro del almacenamiento de ese navegador, así que solo vale para ese navegador y perfil: no hay un PIN global ni se sincroniza entre visitantes o equipos, y otro navegador sigue empezando con 1234. Las huellas nuevas usan PBKDF2 con 1 000 iteraciones (propiedad `ancientseas.pinIterations=1000`). Ese costo **no es una protección criptográfica fuerte**: el PIN web es solo una barrera de uso local para que nadie entre al editor por descuido, no una autenticación de servidor, y cualquiera con acceso a ese navegador puede leer o editar sus datos. Un costo mayor congelaría la página, porque CheerpJ ejecuta Java en el hilo de la página (en las pruebas, 120 000 iteraciones tardaron unos tres minutos). Como la huella web ya tiene el costo configurado, entrar con ella no la vuelve a guardar con 600 000 iteraciones.
 
-## Diagnóstico
+En ambas ediciones el PIN por defecto calcula su huella solo cuando alguien intenta entrar a la administración, no al abrir el juego.
 
-- Si falla el workflow: revisar **Actions > Publicar Ancient Seas... > build**. El paso de compilación indica fallos de Java o pruebas.
-- Si el sitio muestra 404: comprobar **Settings > Pages > Source = GitHub Actions**, y que el workflow `deploy` terminó correctamente.
-- Si aparece el sitio pero no inicia el juego: abrir herramientas de desarrollador del navegador (F12), revisar consola y la solicitud a `ancient-seas.jar`.
-- Si el juego no puede crear carpetas: comprobar que el segundo argumento de `cheerpjRunJar` apunta a `/files/...`, nunca a `/app/...`.
-- Si no se ve la ventana Swing: revisar la consola para detectar incompatibilidades de CheerpJ, errores de AWT o un tamaño de ventana insuficiente.
+## Limitaciones
 
-## Documentación oficial
+- Los datos son de cada navegador: no se comparten entre visitantes ni entre equipos, y se pierden si se borran los datos del sitio o se usa una ventana privada.
+- El PIN de la edición web es de cada navegador y perfil, usa una huella de bajo costo y solo protege la copia local de ese navegador; no es una autenticación de servidor. Si se borran los datos del sitio, vuelve a ser 1234.
+- La primera carga descarga el entorno de Java y en las pruebas tardó cerca de un minuto en mostrar el menú; las siguientes aprovechan la caché del navegador.
+- La edición web usa CheerpJ Community Edition, gratuita para uso personal y no comercial, como este proyecto académico. La página muestra la atribución "Built with CheerpJ".
+- Se probó en Chromium. Firefox y Safari no se probaron.
 
-- https://cheerpj.com/docs/getting-started/Java-app
-- https://cheerpj.com/docs/guides/filesystem
-- https://cheerpj.com/docs/reference/cheerpjCreateDisplay
-- https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+## Mantenimiento
+
+Cada cambio que llega a `main` vuelve a publicar el sitio automáticamente. Mientras no cambie la carpeta `/files/ancient-seas/data` ni el formato de los archivos, las partidas y ajustes que cada visitante tiene en su navegador siguen funcionando con la versión nueva.

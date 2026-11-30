@@ -13,6 +13,7 @@ classDiagram
     -SCHEME : String$
     -ALGORITHM : String$
     -ITERATIONS : int$
+    -ITERATIONS_PROPERTY : String$
     -MAX_ITERATIONS : int$
     -SALT_BYTES : int$
     -HASH_BYTES : int$
@@ -24,7 +25,10 @@ classDiagram
     -derive(pin : char[], salt : byte[], iterations : int)$ byte[]
     +encode() String
     +fromPin(pin : char[])$ AdminAccess
+    -hash() byte[]
     -isWellFormed(pin : char[])$ boolean
+    +needsRehash() boolean
+    -newHashIterations()$ int
     +parse(encoded : String)$ AdminAccess
     +verify(pin : char[]) boolean
     +withDefaultPin()$ AdminAccess
