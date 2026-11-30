@@ -118,6 +118,7 @@ final class ResultsDialog extends JDialog {
         private final GameStatus outcome;
         private final GrowthStage stage;
         private final Timer timer;
+        private final transient AnimationClock clock = new AnimationClock();
         private double time;
 
         Banner(GameStatus outcome, GrowthStage stage, boolean reducedMotion) {
@@ -126,8 +127,8 @@ final class ResultsDialog extends JDialog {
             Dimension size = new Dimension(Theme.px(640), Theme.px(120));
             setPreferredSize(size);
             setMaximumSize(size);
-            timer = new Timer(33, e -> {
-                time += 0.033;
+            timer = new Timer(16, e -> {
+                time += clock.tick();
                 repaint();
                 if (time >= CELEBRATION_SECONDS) {
                     ((Timer) e.getSource()).stop();

@@ -58,7 +58,7 @@ final class GameScreen extends JPanel {
     private int generation;
     private String message;
     private double messageAge;
-    private long lastFrameNanos = System.nanoTime();
+    private final transient AnimationClock clock = new AnimationClock();
     private double animationTime;
 
     GameScreen(GameScreenActions actions) {
@@ -120,6 +120,7 @@ final class GameScreen extends JPanel {
         message = null;
         messages.clear();
         effects.reset();
+        clock.reset();
         frameTimer.start();
         ocean.requestFocusInWindow();
     }
@@ -178,9 +179,7 @@ final class GameScreen extends JPanel {
         if (engine == null) {
             return;
         }
-        long now = System.nanoTime();
-        double dt = Math.min(0.1, (now - lastFrameNanos) / 1e9);
-        lastFrameNanos = now;
+        double dt = clock.tick();
         GameSnapshot latest = engine.latest();
         if (latest.status() == GameStatus.RUNNING) {
             animationTime += dt;
