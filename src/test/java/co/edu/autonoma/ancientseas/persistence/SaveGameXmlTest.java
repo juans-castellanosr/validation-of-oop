@@ -93,6 +93,21 @@ class SaveGameXmlTest {
     }
 
     @Test
+    void aCarriageReturnInsideTheNameSurvivesSavingAndLoading() throws Exception {
+        // An XML reader turns a literal carriage return in text into a line feed.
+        GameMemento named = new GameMemento(
+                new GameSettings(memento.settings().difficulty(), 20, memento.settings().eventFrequency(), "Ana\rMaría\tRuiz"),
+                memento.elapsedSeconds(), memento.nextId(), memento.creatures(), memento.food(), memento.events(),
+                memento.secondsUntilNextEvent(), memento.populationCaps(), memento.planktonDue(), memento.randomState(),
+                memento.speciesDefinitions());
+        Path file = dir.resolve("named.xml");
+
+        xml.write(named, file);
+
+        assertEquals("Ana\rMaría\tRuiz", xml.read(file).settings().playerName());
+    }
+
+    @Test
     void writeLeavesNoTemporaryFiles() throws Exception {
         xml.write(memento, valid);
         try (Stream<Path> files = Files.list(dir)) {

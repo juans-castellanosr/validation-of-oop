@@ -1,6 +1,5 @@
 package co.edu.autonoma.ancientseas.persistence;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -10,9 +9,6 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.stream.XMLOutputFactory;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -39,52 +35,62 @@ final class XmlDocuments {
 
     /**
      * Writes a document built by this application (elements, attributes and text only) as indented UTF-8 XML.
-     * It streams the tree with StAX instead of running an identity {@code Transformer}: the transformer loads
-     * the whole XSLT stack (about 190 classes against about 20), which in the browser runtime made the first
-     * save of a session take several seconds.
+     * It serializes the tree directly instead of running an identity {@code Transformer}: the transformer loads
+     * the whole XSLT stack (about 190 classes), which in the browser runtime made the first save of a session
+     * take several seconds. Characters that an XML reader would normalize are written as character references,
+     * as the transformer did, so every value reads back exactly as it was written.
      */
-    static byte[] toBytes(Document document) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            out.write(DECLARATION.getBytes(StandardCharsets.UTF_8));
-            XMLStreamWriter writer = XMLOutputFactory.newFactory().createXMLStreamWriter(out, "UTF-8");
-            writeElement(writer, document.getDocumentElement(), 0);
-            writer.writeCharacters("\n");
-            writer.writeEndDocument();
-            writer.close();
-        } catch (XMLStreamException e) {
-            throw new IOException("Cannot serialize XML document", e);
-        }
-        return out.toByteArray();
+    static byte[] toBytes(Document document) {
+        StringBuilder xml = new StringBuilder(DECLARATION);
+        writeElement(xml, document.getDocumentElement(), 0);
+        return xml.append('\n').toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static void writeElement(XMLStreamWriter writer, Element element, int depth) throws XMLStreamException {
-        writer.writeCharacters("\n" + INDENT.repeat(depth));
-        List<Element> children = childElements(element);
-        String text = element.getTextContent();
-        boolean empty = children.isEmpty() && text.isEmpty();
-        if (empty) {
-            writer.writeEmptyElement(element.getTagName());
-        } else {
-            writer.writeStartElement(element.getTagName());
-        }
+    private static void writeElement(StringBuilder xml, Element element, int depth) {
+        xml.append('\n').append(INDENT.repeat(depth)).append('<').append(element.getTagName());
         NamedNodeMap attributes = element.getAttributes();
         for (int i = 0; i < attributes.getLength(); i++) {
             Node attribute = attributes.item(i);
-            writer.writeAttribute(attribute.getNodeName(), attribute.getNodeValue());
+            xml.append(' ').append(attribute.getNodeName()).append("=\"");
+            escape(xml, attribute.getNodeValue(), true);
+            xml.append('"');
         }
-        if (empty) {
+        List<Element> children = childElements(element);
+        String text = element.getTextContent();
+        if (children.isEmpty() && text.isEmpty()) {
+            xml.append("/>");
             return;
         }
+        xml.append('>');
         if (children.isEmpty()) {
-            writer.writeCharacters(text);
+            escape(xml, text, false);
         } else {
             for (Element child : children) {
-                writeElement(writer, child, depth + 1);
+                writeElement(xml, child, depth + 1);
             }
-            writer.writeCharacters("\n" + INDENT.repeat(depth));
+            xml.append('\n').append(INDENT.repeat(depth));
         }
-        writer.writeEndElement();
+        xml.append("</").append(element.getTagName()).append('>');
+    }
+
+    /**
+     * Appends a value with the markup characters escaped. In attributes, readers turn tabs and line breaks into
+     * spaces, and in text they turn carriage returns into line feeds, so those are written as references.
+     */
+    private static void escape(StringBuilder xml, String value, boolean attribute) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '&' -> xml.append("&amp;");
+                case '<' -> xml.append("&lt;");
+                case '>' -> xml.append("&gt;");
+                case '"' -> xml.append(attribute ? "&quot;" : "\"");
+                case '\t' -> xml.append(attribute ? "&#9;" : "\t");
+                case '\n' -> xml.append(attribute ? "&#10;" : "\n");
+                case '\r' -> xml.append("&#13;");
+                default -> xml.append(c);
+            }
+        }
     }
 
     private static List<Element> childElements(Element element) {
