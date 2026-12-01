@@ -255,9 +255,12 @@ jobs:
             --input input \
             --main-jar "ancient-seas-$VERSION.jar" \
             --main-class co.edu.autonoma.ancientseas.app.AncientSeasApp \
-            --dest dist
+            --dest deb-out
+          # jpackage's own file name differs between JDK builds, so take the only package it wrote.
+          built=(deb-out/*.deb)
+          [ "${#built[@]}" -eq 1 ] && [ -f "${built[0]}" ] || { echo "::error::jpackage no produjo exactamente un .deb: ${built[*]}"; exit 1; }
           deb="dist/AncientSeas-$VERSION-${{ matrix.label }}.deb"
-          mv "dist/ancient-seas_${VERSION}_amd64.deb" "$deb"
+          mv "${built[0]}" "$deb"
           dpkg-deb --info "$deb" > /dev/null
           dpkg-deb -c "$deb" | grep -E '^-rwxr-xr-x .* \./opt/ancient-seas/bin/AncientSeas$' \
             || { echo "::error::El lanzador del .deb no tiene permiso de ejecución"; exit 1; }
