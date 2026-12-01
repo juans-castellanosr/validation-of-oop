@@ -21,6 +21,19 @@ class AnimationClockTest {
     }
 
     @Test
+    void negativeReadingsStillMeasureTime() {
+        // System.nanoTime() has an arbitrary origin and may be negative.
+        AnimationClock clock = new AnimationClock(() -> now);
+        now = -5_000_000_000L;
+
+        assertEquals(0, clock.tick());
+        now += 16_000_000L;
+        assertEquals(0.016, clock.tick(), 1e-9);
+        clock.reset();
+        assertEquals(0, clock.tick());
+    }
+
+    @Test
     void aLongStallAdvancesAtMostTheMaximumStep() {
         AnimationClock clock = new AnimationClock(() -> now);
         clock.tick();

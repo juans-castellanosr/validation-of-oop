@@ -13,7 +13,9 @@ final class AnimationClock {
     static final double MAX_STEP_SECONDS = 0.1;
 
     private final LongSupplier nanoTime;
-    private long last = -1;
+    // System.nanoTime() may be negative, so no timestamp value can mean "no previous frame".
+    private boolean started;
+    private long last;
 
     /** Creates a clock that reads {@link System#nanoTime()}. */
     AnimationClock() {
@@ -37,13 +39,14 @@ final class AnimationClock {
      */
     double tick() {
         long now = nanoTime.getAsLong();
-        double step = last < 0 ? 0 : Math.min(MAX_STEP_SECONDS, Math.max(0, (now - last) / 1e9));
+        double step = started ? Math.min(MAX_STEP_SECONDS, Math.max(0, (now - last) / 1e9)) : 0;
+        started = true;
         last = now;
         return step;
     }
 
     /** Forgets the previous frame, so the next {@link #tick()} returns 0. */
     void reset() {
-        last = -1;
+        started = false;
     }
 }
