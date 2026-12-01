@@ -8,7 +8,7 @@ Requisito: **Java 17 o superior** y una pantalla gráfica (sin pantalla el progr
 java -jar ancient-seas-1.1.0.jar [carpeta-de-datos]
 ```
 
-- Sin argumento, el programa usa la carpeta `data` de la carpeta desde donde se lanzó, si existe y se puede escribir en ella. Si no, usa la carpeta de datos del usuario: `%APPDATA%\AncientSeas` en Windows, `~/Library/Application Support/AncientSeas` en macOS y `~/.local/share/ancient-seas` en Linux (o `$XDG_DATA_HOME/ancient-seas` si esa variable está definida). Los detalles están en el README, en «Carpeta de datos».
+- Sin argumento, el programa usa la carpeta `data` de la carpeta desde donde se lanzó, si existe y se puede escribir en ella. Si no, usa la carpeta de datos del usuario: `%APPDATA%\AncientSeas` en Windows, `~/Library/Application Support/AncientSeas` en macOS y `~/.local/share/ancient-seas` en Linux (o `$XDG_DATA_HOME/ancient-seas` si esa variable contiene una ruta absoluta; si está vacía o es relativa, se ignora). Los detalles están en el README, en «Carpeta de datos».
 - Con argumento, usa esa carpeta. Así se puede tener una instalación en una memoria USB o copiarla a otro equipo.
 - Si la carpeta no se puede crear o escribir, el programa muestra un aviso y se cierra.
 

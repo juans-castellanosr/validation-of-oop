@@ -57,7 +57,7 @@ Si se pasa una carpeta al ejecutar, se usa esa. Si no:
 - si no existe, se usa la carpeta de datos del usuario:
   - Windows: `%APPDATA%\AncientSeas`;
   - macOS: `~/Library/Application Support/AncientSeas`;
-  - Linux: `~/.local/share/ancient-seas`, o `$XDG_DATA_HOME/ancient-seas` si está definida.
+  - Linux: `~/.local/share/ancient-seas`, o `$XDG_DATA_HOME/ancient-seas` si esa variable contiene una ruta absoluta.
 
 La regla es la misma para el JAR y para los paquetes nativos: lo que cuenta es la carpeta desde donde se inicia el programa, no dónde está instalado. Al abrir un paquete nativo desde el menú, o el JAR con doble clic en macOS, esa carpeta no suele tener un `data` propio, así que se usa la carpeta del usuario. Si se inicia desde una terminal situada en una carpeta con un `data` en el que se puede escribir, se usa ese `data`.
 
