@@ -41,7 +41,7 @@ trap stop EXIT
 
 started=false
 for _ in $(seq 1 90); do
-  if [ -f "$expected/ancient-seas.log" ] && grep -q "Ancient Seas started" "$expected/ancient-seas.log"; then
+  if [ -f "$expected/ancient-seas.log" ] && grep -q "Main window opened" "$expected/ancient-seas.log"; then
     started=true
     break
   fi
@@ -49,7 +49,7 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 if [ "$started" != true ]; then
-  echo "::error::$description no arrancó: no hay registro de inicio en $expected"
+  echo "::error::$description no arrancó: el registro de $expected no indica que se abriera la ventana principal"
   cat "$home/output.txt" || true
   exit 1
 fi

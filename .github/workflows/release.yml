@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión para nombrar los archivos (X.Y.Z, sin la «v»)'
-        required: true
-        default: '1.1.0'
+        description: 'Versión para nombrar los archivos (X.Y.Z, sin la «v»); vacía, la del proyecto'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
           project=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
           case "$GITHUB_EVENT_NAME" in
             push) version="${GITHUB_REF_NAME#v}" ;;
-            workflow_dispatch) version="$INPUT_VERSION" ;;
+            workflow_dispatch) version="${INPUT_VERSION:-$project}" ;;
             *) version="$project" ;;
           esac
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$version" != "$project" ]; then
