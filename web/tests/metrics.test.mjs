@@ -17,10 +17,6 @@ test("matches the original percentiles, mean and max on soak-sized data", () => 
   }
 });
 
-test("the original code overflows the stack at large volumes (documents the defect)", () => {
-  assert.throws(() => originalSummary(syntheticSessions(130000)), RangeError);
-});
-
 for (const n of [10000, 20000, 50000, 100000, 200000, 500000]) {
   test(`summarizes ${n} samples without failing`, () => {
     const s = captureSummary([session(n)], { stampsSent: 1, stampsResolved: 1, stampsLost: 0 });

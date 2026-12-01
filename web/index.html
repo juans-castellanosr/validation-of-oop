@@ -75,7 +75,7 @@
     const dataFolder = '/files/ancient-seas/data';
     const abs = () => performance.timeOrigin + performance.now();
     let canvas = document.getElementById('ocean'), worker = null, lastView = null, lastPlace = null, pageInbox = [];
-    let ws = {}, rows = [], pageRaf = 0, longTask = 0, started = false, restarts = 0, lastExport = null, lastEnvironment = null;
+    let ws = {}, rows = [], pageRaf = 0, longTask = 0, started = false, restarts = 0, lastEnvironment = null;
     // Build stamp: every exported result names the exact JAR and scripts it measured.
     const shortHash = async url => { const bytes = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
       return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 6)].map(x => x.toString(16).padStart(2, '0')).join(''); };
@@ -90,7 +90,7 @@
     const params = new URLSearchParams(location.search);
     // Lab mode (?lab=1): the measurement panel, the lab buttons and the test hooks. Without it the page is the
     // plain game, as published.
-    const LAB = params.has('lab');
+    const LAB = params.get('lab') === '1';
     // The game runs in a worker that draws on an OffscreenCanvas. A browser without them runs the whole game on
     // the page, as the first web edition did: the same JAR, drawn by Java2D in CheerpJ.
     const WORKER = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
@@ -170,22 +170,27 @@
         if (e.data.type === 'line') pageInbox.push(e.data.line);
         else if (e.data.type === 'stats') ws = e.data;
         else if (e.data.type === 'capture' && captureWaiter) { captureWaiter(e.data); captureWaiter = null; }
+        else if (e.data.type === 'failed') workerFailed(e.data.reason);
       };
-      worker.onerror = e => {
-        console.error('Ancient Seas: the game worker failed:', e.message);
-        if (autoRestarts < MAX_AUTO_RESTARTS) { autoRestarts++; restartWorker('error'); return; }
-        worker.terminate(); worker = null;
-        status.textContent = workerFailure = 'El motor del juego falló varias veces seguidas. Recarga la página para volver a intentarlo.';
-      };
+      worker.onerror = e => workerFailed(e.message);
       worker.postMessage({ type: 'init', canvas: off, dpr: devicePixelRatio, jar: jarPath, lab: LAB }, [off]);
       // A fresh worker gets the view size and the reduced-motion setting the page already sent to the old one.
       for (const line of [lastView, lastMotion]) if (line) worker.postMessage({ type: 'line', line });
     }
     // Once set, no later progress message hides it.
     let autoRestarts = 0, workerFailure = null;
-    function restartWorker(reason) {
-      if (worker) worker.terminate();
+    function workerFailed(reason) {
+      console.error('Ancient Seas: the game worker failed:', reason);
+      if (autoRestarts < MAX_AUTO_RESTARTS) { autoRestarts++; restartWorker('error'); return; }
+      discardWorker();
+      status.textContent = workerFailure = 'El motor del juego falló varias veces. Recarga la página para volver a intentarlo.';
+    }
+    function discardWorker() {
+      worker?.terminate(); worker = null;
       const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh;
+    }
+    function restartWorker(reason) {
+      discardWorker();
       if (lastPlace) place(...lastPlace);
       restarts++; if (LAB) console.log('LABAPP worker restarted: ' + reason);
       startWorker(); pageInbox.push('RESTARTED 0 -');
@@ -224,7 +229,7 @@
     }, 1000);
     document.getElementById('copy').addEventListener('click', async () => {
       await stampBuild();
-      const capture = await capture();
+      const captured = await capture();
       const game = document.querySelector('main').getBoundingClientRect();
       const text = JSON.stringify({ userAgent: navigator.userAgent, build, dpr: devicePixelRatio,
         screenPhysical: `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}`,
@@ -232,8 +237,8 @@
         logical: logical ?? { mode: 'natural' }, gameAreaCss: `${Math.round(game.width)}x${Math.round(game.height)}`, canvasDevicePx: ws.canvas, scene: ws.scene,
         layout: layout(), environment: lastEnvironment,
         memoryNote: 'pageJsHeapMb is the page isolate only; the worker JS heap and the browser total are not readable from the page: report the Task Manager figure. Java heap figures are not exported because CheerpJ reports a fixed 1024 MB for Runtime.totalMemory() - freeMemory().',
-        summary: capture.summary, sessions: capture.sessions, lastSeconds: rows }, null, 1);
-      lastExport = text; window.__lastExport = text;
+        summary: captured.summary, sessions: captured.sessions, lastSeconds: rows }, null, 1);
+      window.__lastExport = text;
       try { await navigator.clipboard.writeText(text); alert('Resultados copiados'); } catch (e) { prompt('Copia estos resultados:', text); }
     });
     // Comparable runs on any machine: a fixed 60 s pattern of arrow keys and clicks on the ocean, measured
@@ -325,12 +330,13 @@
           : 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.');
         const exitCode = await cheerpjRunJar(jarPath, dataFolder);
         worker?.terminate(); worker = null;
-        status.textContent = exitCode === 0
+        status.textContent = workerFailure ?? (exitCode === 0
           ? 'Ancient Seas se cerró. Recarga la página para volver a jugar.'
-          : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`;
+          : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`);
         button.textContent = 'Juego cerrado';
       } catch (error) {
         console.error('No se pudo iniciar Ancient Seas:', error);
+        if (!cheerpjReady) discardWorker();
         status.textContent = 'No se pudo iniciar el juego. Revisa la consola del navegador.';
         button.textContent = 'Reintentar';
         button.disabled = false;
