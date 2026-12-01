@@ -10,6 +10,7 @@ import co.edu.autonoma.ancientseas.game.GameStatus;
 import co.edu.autonoma.ancientseas.game.ScoreEntry;
 import co.edu.autonoma.ancientseas.persistence.SaveGameXml;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,8 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -42,11 +41,6 @@ public final class RemoteGameControl implements GameControl {
     private volatile boolean stopped;
     private volatile int restarts;
     private final Supplier<String[]> restartMessage;
-    private final ExecutorService outbound = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "game-worker-outbound");
-        t.setDaemon(true);
-        return t;
-    });
 
     /**
      * Hands a game to the worker and starts it there.
@@ -65,25 +59,20 @@ public final class RemoteGameControl implements GameControl {
         if (session.status() == GameStatus.READY) {
             String settings = WireCodec.settings(session.settings());
             restartMessage = () -> new String[] {"NEW", settings};
-            outbound.execute(() -> {
-                channel.send("INIT", catalogCsv);
-                channel.send("NEW", settings);
-            });
+            channel.send("INIT", catalogCsv);
+            channel.send("NEW", settings);
         } else {
             GameMemento initial = session.toMemento();
             restartMessage = () -> new String[] {"START", checkpoint};
-            outbound.execute(() -> {
-                long t0 = System.nanoTime();
+            channel.send("INIT", catalogCsv);
+            channel.send("START", () -> {
                 try {
                     checkpoint = new String(saves.toBytes(initial), StandardCharsets.UTF_8);
+                    return checkpoint;
                 } catch (IOException e) {
                     listener.onFailure(e);
-                    return;
+                    throw new UncheckedIOException(e);
                 }
-                channel.send("INIT", catalogCsv);
-                channel.send("START", checkpoint);
-                LOG.fine(() -> String.format("Saved game handed to the worker after %.0f ms of encoding",
-                        (System.nanoTime() - t0) / 1e6));
             });
         }
         Thread keeper = new Thread(this::keepCheckpoints, "game-worker-checkpoints");
@@ -124,10 +113,8 @@ public final class RemoteGameControl implements GameControl {
         restarts++;
         LOG.warning("Game worker restarted; continuing the game from the last checkpoint");
         String[] message = checkpoint != null ? new String[] {"START", checkpoint} : restartMessage.get();
-        outbound.execute(() -> {
-            channel.send("INIT", catalogCsv);
-            channel.send(message[0], message[1]);
-        });
+        channel.send("INIT", catalogCsv);
+        channel.send(message[0], message[1]);
     }
 
     private void keepCheckpoints() {
@@ -140,7 +127,7 @@ public final class RemoteGameControl implements GameControl {
             // Only a game in play has progress worth keeping; a new game gets its first checkpoint here too.
             GameStatus status = latest.status();
             if (!stopped && (status == GameStatus.RUNNING || status == GameStatus.PAUSED)) {
-                ask("MEMENTO_Q", "").thenAccept(xml -> {
+                channel.ask("MEMENTO_Q", "").thenAccept(xml -> {
                     if (!xml.isEmpty()) {
                         checkpoint = xml;
                     }
@@ -164,26 +151,18 @@ public final class RemoteGameControl implements GameControl {
     @Override
     public void send(GameCommand command) {
         if (!stopped) {
-            String text = WireCodec.command(command);
-            outbound.execute(() -> channel.send("CMD", text));
+            channel.send("CMD", WireCodec.command(command));
         }
-    }
-
-    private CompletableFuture<String> ask(String type, String payload) {
-        if (outbound.isShutdown()) {
-            return CompletableFuture.failedFuture(new IllegalStateException("The game was stopped"));
-        }
-        return CompletableFuture.supplyAsync(() -> channel.ask(type, payload), outbound).thenCompose(f -> f);
     }
 
     @Override
     public CompletableFuture<Boolean> pauseIfRunning() {
-        return ask("PAUSE_Q", "").thenApply("1"::equals);
+        return channel.ask("PAUSE_Q", "").thenApply("1"::equals);
     }
 
     @Override
     public CompletableFuture<Optional<GameMemento>> memento() {
-        return ask("MEMENTO_Q", "").thenApply(xml -> {
+        return channel.ask("MEMENTO_Q", "").thenApply(xml -> {
             if (xml.isEmpty()) {
                 return Optional.empty();
             }
@@ -198,7 +177,7 @@ public final class RemoteGameControl implements GameControl {
 
     @Override
     public CompletableFuture<Optional<ScoreEntry>> result(String playerName, LocalDateTime playedAt) {
-        return ask("RESULT_Q", playerName + "\n" + playedAt)
+        return channel.ask("RESULT_Q", playerName + "\n" + playedAt)
                 .thenApply(text -> text.isEmpty() ? Optional.empty() : Optional.of(WireCodec.parseScore(text)));
     }
 
@@ -209,12 +188,9 @@ public final class RemoteGameControl implements GameControl {
 
     @Override
     public void shutdown() {
-        if (outbound.isShutdown()) {
-            return;
+        if (!stopped) {
+            stopped = true;
+            channel.send("STOP", "");
         }
-        stopped = true;
-        outbound.execute(() -> channel.send("STOP", ""));
-        // The queued STOP is still sent; then the thread ends instead of idling for the rest of the page.
-        outbound.shutdown();
     }
 }

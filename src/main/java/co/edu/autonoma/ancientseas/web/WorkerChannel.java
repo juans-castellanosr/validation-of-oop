@@ -5,15 +5,20 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * The page's end of the protocol with the game worker. Every message is one line {@code TYPE SEQ PAYLOAD}
  * with a Base64 payload; requests that expect an answer get a {@code REPLY} with the same sequence number,
  * and fail after a timeout instead of waiting forever. Other messages from the worker go to the handler.
+ * Messages reach the worker in the order they were sent, whichever thread sent them.
  */
 public final class WorkerChannel {
 
@@ -24,6 +29,11 @@ public final class WorkerChannel {
     private final AtomicInteger sequence = new AtomicInteger();
     private final Map<Integer, CompletableFuture<String>> pending = new ConcurrentHashMap<>();
     private volatile BiConsumer<String, String> handler = (type, payload) -> LOG.fine(() -> "Worker " + type + ": " + payload);
+    private final ExecutorService outbox = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "game-worker-outbox");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * Opens the channel and starts reading the worker's messages on a daemon thread.
@@ -51,12 +61,26 @@ public final class WorkerChannel {
      *
      * @param type    the message type
      * @param payload the payload text
-     * @return the message's sequence number
      */
-    public int send(String type, String payload) {
-        int seq = sequence.incrementAndGet();
-        link.post(type + " " + seq + " " + encode(payload));
-        return seq;
+    public void send(String type, String payload) {
+        outbox.execute(() -> post(type, payload));
+    }
+
+    /**
+     * Sends a message whose payload is computed on the channel's sending thread, in order with the other
+     * messages. If the payload cannot be computed, nothing is sent.
+     *
+     * @param type    the message type
+     * @param payload computes the payload text
+     */
+    public void send(String type, Supplier<String> payload) {
+        outbox.execute(() -> {
+            try {
+                post(type, payload.get());
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Not sending " + type + " to the worker", e);
+            }
+        });
     }
 
     /**
@@ -70,7 +94,7 @@ public final class WorkerChannel {
         int seq = sequence.incrementAndGet();
         CompletableFuture<String> answer = new CompletableFuture<>();
         pending.put(seq, answer);
-        link.post(type + " " + seq + " " + encode(payload));
+        outbox.execute(() -> link.post(type + " " + seq + " " + encode(payload)));
         return answer.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS).whenComplete((v, e) -> pending.remove(seq));
     }
 
@@ -88,7 +112,12 @@ public final class WorkerChannel {
         while (true) {
             String line;
             while ((line = link.poll()) != null) {
-                dispatch(line);
+                try {
+                    dispatch(line);
+                } catch (RuntimeException e) {
+                    String failed = line;
+                    LOG.log(Level.SEVERE, "Cannot handle worker message " + failed, e);
+                }
             }
             try {
                 Thread.sleep(8);
@@ -96,6 +125,10 @@ public final class WorkerChannel {
                 return;
             }
         }
+    }
+
+    private void post(String type, String payload) {
+        link.post(type + " " + sequence.incrementAndGet() + " " + encode(payload));
     }
 
     void dispatch(String line) {

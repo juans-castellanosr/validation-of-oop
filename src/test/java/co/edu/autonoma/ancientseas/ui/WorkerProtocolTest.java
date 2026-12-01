@@ -169,6 +169,48 @@ class WorkerProtocolTest {
     }
 
     @Test
+    void messagesReachTheWorkerInTheOrderThePageSentThem() throws Exception {
+        List<String> posted = Collections.synchronizedList(new ArrayList<>());
+        WorkerChannel channel = new WorkerChannel(new WorkerLink() {
+            @Override
+            public void post(String line) {
+                posted.add(line.split(" ")[0]);
+            }
+
+            @Override
+            public String poll() {
+                return null;
+            }
+        });
+        String catalog = "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog());
+        RemoteGameControl first = new RemoteGameControl(channel, catalog,
+                GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(1)), listener);
+        first.shutdown();
+        GameSession resumed = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(2));
+        resumed.start();
+        new RemoteGameControl(channel, catalog, resumed, listener);
+        channel.send("RESET", "");
+        channel.send("MSG", "Partida recuperada");
+
+        await(() -> posted.size() >= 7);
+        assertEquals(List.of("INIT", "NEW", "STOP", "INIT", "START", "RESET", "MSG"), posted.subList(0, 7));
+    }
+
+    @Test
+    void theResultKeepsAPlayerNameWithALineBreak() throws Exception {
+        Pipe pipe = new Pipe();
+        RemoteGameControl game = startGame(pipe);
+        await(() -> game.latest().status() == GameStatus.RUNNING);
+        game.send(new GameCommand.End());
+        await(() -> game.latest().status().isFinal());
+
+        Optional<ScoreEntry> score = game.result("Ana\nMaría", LocalDateTime.of(2026, 12, 1, 12, 0)).get(5, TimeUnit.SECONDS);
+
+        assertEquals("Ana\nMaría", score.orElseThrow().playerName());
+        game.shutdown();
+    }
+
+    @Test
     void aRestartedWorkerContinuesFromTheLastCheckpoint() throws Exception {
         Pipe pipe = new Pipe();
         RemoteGameControl game = startGame(pipe);

@@ -169,8 +169,8 @@ public final class WorkerGameHost {
                 case "PAUSE_Q" -> control.pauseIfRunning().thenAccept(paused -> reply("REPLY", seq, paused ? "1" : "0"));
                 case "MEMENTO_Q" -> control.memento().thenAccept(m -> reply("REPLY", seq, m.map(this::xml).orElse("")));
                 case "RESULT_Q" -> {
-                    String[] args = payload.split("\n", 2);
-                    control.result(args[0], LocalDateTime.parse(args[1]))
+                    int cut = payload.lastIndexOf('\n');
+                    control.result(payload.substring(0, cut), LocalDateTime.parse(payload.substring(cut + 1)))
                             .thenAccept(r -> reply("REPLY", seq, r.map(WireCodec::score).orElse("")));
                 }
                 case "MSG" -> scene.showMessage(payload);
@@ -358,6 +358,8 @@ public final class WorkerGameHost {
             control.shutdown();
             control = null;
         }
+        // Messages the stopped game queued must not appear over the next one.
+        engineMessages.clear();
         applied.clear();
     }
 

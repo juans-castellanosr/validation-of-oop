@@ -41,6 +41,17 @@ class WireCodecTest {
     }
 
     @Test
+    void aScoreEntryWithAnEmptyNameReadsBackExactly() {
+        ScoreEntry entry = new ScoreEntry("", 10, GrowthStage.HATCHLING, GameStatus.ENDED, 3.0, Difficulty.EASY,
+                LocalDateTime.of(2026, 12, 1, 12, 0));
+
+        assertEquals(entry, WireCodec.parseScore(WireCodec.score(entry)));
+        ScoreEntry tilde = new ScoreEntry("~", 10, GrowthStage.HATCHLING, GameStatus.ENDED, 3.0, Difficulty.EASY,
+                LocalDateTime.of(2026, 12, 1, 12, 0));
+        assertEquals(tilde, WireCodec.parseScore(WireCodec.score(tilde)));
+    }
+
+    @Test
     void everyCommandReadsBack() {
         List<GameCommand> commands = List.of(new GameCommand.StartIfReady(), new GameCommand.Steer(new Vector2(-1, 0.5)),
                 new GameCommand.SwimTo(new Vector2(812.25, 403.5)), new GameCommand.TogglePause(),
