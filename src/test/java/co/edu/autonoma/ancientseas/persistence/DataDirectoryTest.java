@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,7 +23,32 @@ class DataDirectoryTest {
 
         assertEquals(dir.resolve("data/species.csv"), data.speciesFile());
         assertEquals(dir.resolve("data/saves"), data.savesDirectory());
-        assertFalse(DataDirectory.defaultLocation().root().isAbsolute());
+    }
+
+    @Test
+    void anExistingWritableDataFolderInTheWorkingDirectoryIsKept() throws Exception {
+        Path working = Files.createDirectories(dir.resolve("data"));
+
+        assertEquals(working, DataDirectory.defaultRoot(working, "Windows 11", Map.of("APPDATA", "C:/x"), "/home/a"));
+        assertEquals(working, DataDirectory.defaultRoot(working, "Mac OS X", Map.of(), "/Users/a"));
+    }
+
+    @Test
+    void withoutOneTheUsersStandardFolderIsUsedOnEachSystem() {
+        Path missing = dir.resolve("no-data-here");
+
+        assertEquals(Path.of("C:/Users/a/AppData/Roaming", "AncientSeas"),
+                DataDirectory.defaultRoot(missing, "Windows 11", Map.of("APPDATA", "C:/Users/a/AppData/Roaming"), "C:/Users/a"));
+        assertEquals(Path.of("C:/Users/a", "AppData", "Roaming", "AncientSeas"),
+                DataDirectory.defaultRoot(missing, "Windows 10", Map.of(), "C:/Users/a"));
+        assertEquals(Path.of("/Users/a", "Library", "Application Support", "AncientSeas"),
+                DataDirectory.defaultRoot(missing, "Mac OS X", Map.of(), "/Users/a"));
+        assertEquals(Path.of("/home/a/.local/share", "ancient-seas"),
+                DataDirectory.defaultRoot(missing, "Linux", Map.of(), "/home/a"));
+        assertEquals(Path.of("/xdg", "ancient-seas"),
+                DataDirectory.defaultRoot(missing, "Linux", Map.of("XDG_DATA_HOME", "/xdg"), "/home/a"));
+        assertEquals(Path.of("/home/a/.local/share", "ancient-seas"),
+                DataDirectory.defaultRoot(missing, "Linux", Map.of("XDG_DATA_HOME", "relative"), "/home/a"));
     }
 
     @Test

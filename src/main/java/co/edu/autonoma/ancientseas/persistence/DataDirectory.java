@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -27,9 +29,46 @@ public final class DataDirectory {
         this.root = root;
     }
 
-    /** {@return the default {@code data} folder, relative to the working directory} */
+    /**
+     * Returns the data folder to use when none is given: the {@code data} folder of the working directory when it
+     * already exists and can be written, as in a project checkout or next to the delivered JAR; otherwise the
+     * user's standard application-data folder. The working directory alone is not enough: installed packages live
+     * in read-only folders, and a JAR opened from the macOS Finder runs with {@code /} as its working directory.
+     *
+     * @return the data folder
+     */
     public static DataDirectory defaultLocation() {
-        return new DataDirectory(Path.of(DEFAULT_FOLDER));
+        return new DataDirectory(defaultRoot(Path.of(DEFAULT_FOLDER), System.getProperty("os.name", ""),
+                System.getenv(), System.getProperty("user.home")));
+    }
+
+    /**
+     * Chooses the default data folder; see {@link #defaultLocation()}.
+     *
+     * @param workingData the {@code data} folder of the working directory
+     * @param osName      the operating system's name, as in the {@code os.name} property
+     * @param environment the environment variables
+     * @param userHome    the user's home folder
+     * @return the folder to use
+     */
+    static Path defaultRoot(Path workingData, String osName, Map<String, String> environment, String userHome) {
+        if (Files.isDirectory(workingData) && Files.isWritable(workingData)) {
+            return workingData;
+        }
+        Path home = Path.of(userHome);
+        String os = osName.toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) {
+            String appData = environment.get("APPDATA");
+            Path base = appData != null && !appData.isBlank() ? Path.of(appData) : home.resolve("AppData").resolve("Roaming");
+            return base.resolve("AncientSeas");
+        }
+        if (os.startsWith("mac")) {
+            return home.resolve("Library").resolve("Application Support").resolve("AncientSeas");
+        }
+        String xdg = environment.get("XDG_DATA_HOME");
+        Path base = xdg != null && !xdg.isBlank() && Path.of(xdg).isAbsolute() ? Path.of(xdg)
+                : home.resolve(".local").resolve("share");
+        return base.resolve("ancient-seas");
     }
 
     /** {@return the data folder itself} */
