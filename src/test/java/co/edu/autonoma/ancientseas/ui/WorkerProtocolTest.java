@@ -29,8 +29,10 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
@@ -193,6 +195,45 @@ class WorkerProtocolTest {
 
         await(() -> posted.size() >= 7);
         assertEquals(List.of("INIT", "NEW", "STOP", "INIT", "START", "RESET", "MSG"), posted.subList(0, 7));
+    }
+
+    @Test
+    void aRestartBeforeTheFirstCheckpointStillResumesTheSavedGame() throws Exception {
+        List<String> posted = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch restartHandled = new CountDownLatch(1);
+        AtomicBoolean deliverRestart = new AtomicBoolean();
+        WorkerChannel channel = new WorkerChannel(new WorkerLink() {
+            @Override
+            public void post(String line) {
+                if (posted.isEmpty()) {
+                    try {
+                        restartHandled.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                posted.add(line);
+            }
+
+            @Override
+            public String poll() {
+                return deliverRestart.compareAndSet(true, false) ? "RESTARTED 0 -" : null;
+            }
+        });
+        GameSession resumed = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(3));
+        resumed.start();
+        RemoteGameControl game = new RemoteGameControl(channel, "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog()),
+                resumed, listener);
+
+        deliverRestart.set(true);
+        await(() -> game.restarts() == 1);
+        Thread.sleep(100);
+        restartHandled.countDown();
+        await(() -> posted.size() >= 4);
+
+        assertEquals(List.of("INIT", "START", "INIT", "START"), posted.subList(0, 4).stream().map(l -> l.split(" ")[0]).toList());
+        assertEquals(posted.get(1).split(" ")[2], posted.get(3).split(" ")[2]);
+        game.shutdown();
     }
 
     @Test

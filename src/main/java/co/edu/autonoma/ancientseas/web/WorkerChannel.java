@@ -63,7 +63,7 @@ public final class WorkerChannel {
      * @param payload the payload text
      */
     public void send(String type, String payload) {
-        outbox.execute(() -> post(type, payload));
+        send(type, () -> payload);
     }
 
     /**

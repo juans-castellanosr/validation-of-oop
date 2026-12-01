@@ -141,8 +141,12 @@
       env.hardwareConcurrency = navigator.hardwareConcurrency; env.deviceMemoryGb = navigator.deviceMemory ?? null;
       return env;
     }
-    let captureWaiter = null, lastMotion = null;
-    const capture = (summaryOnly = false) => new Promise(res => { captureWaiter = res; worker.postMessage({ type: 'export', summaryOnly }); });
+    let captureWaiter = null, captureQueue = Promise.resolve(), lastMotion = null;
+    const noCapture = { error: 'the game worker is not running', summary: { runningSeconds: 0 } };
+    const capture = (summaryOnly = false) => captureQueue = captureQueue.then(() => new Promise(res => {
+      if (!worker) { res(noCapture); return; }
+      captureWaiter = res; worker.postMessage({ type: 'export', summaryOnly });
+    }));
     if (LAB) Object.assign(window, { __uiFind: uiFind, __uiIds: () => uiComponents.map(u => u.id), __uiBounds: uiBounds, __capture: capture });
     function startWorker() {
       const off = canvas.transferControlToOffscreen();
@@ -167,6 +171,7 @@
     }
     function discardWorker() {
       worker?.terminate(); worker = null;
+      if (captureWaiter) { captureWaiter(noCapture); captureWaiter = null; }
       const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh;
     }
     function restartWorker(reason) {
@@ -217,7 +222,7 @@
         logical: logical ?? { mode: 'natural' }, gameAreaCss: `${Math.round(game.width)}x${Math.round(game.height)}`, canvasDevicePx: ws.canvas, scene: ws.scene,
         layout: layout(), environment: lastEnvironment,
         memoryNote: 'pageJsHeapMb is the page isolate only; the worker JS heap and the browser total are not readable from the page: report the Task Manager figure. Java heap figures are not exported because CheerpJ reports a fixed 1024 MB for Runtime.totalMemory() - freeMemory().',
-        summary: captured.summary, sessions: captured.sessions, lastSeconds: rows }, null, 1);
+        captureError: captured.error ?? null, summary: captured.summary, sessions: captured.sessions ?? [], lastSeconds: rows }, null, 1);
       window.__lastExport = text;
       try { await navigator.clipboard.writeText(text); alert('Resultados copiados'); } catch (e) { prompt('Copia estos resultados:', text); }
     });
@@ -259,7 +264,9 @@
         idleSince = null;
         const k = KEYS[i % 4]; key('keydown', k); await sleep(900); key('keyup', k); await sleep(600);
         if (i % 3 === 2) clickOcean(...spots[(i / 3 | 0) % 4]);
-        i++; summary = (await capture(true)).summary;
+        i++; const result = await capture(true);
+        if (result.error) { outcome = 'la captura falló: ' + result.error; break; }
+        summary = result.summary;
         if (performance.now() - startedAt > 12000 && summary.stampsResolved === 0) { outcome = 'las entradas sintéticas no llegan al juego'; break; }
         auto.textContent = `Prueba automática: ${Math.min(60, summary.runningSeconds).toFixed(0)} / 60 s`;
       }

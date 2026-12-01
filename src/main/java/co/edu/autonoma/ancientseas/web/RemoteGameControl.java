@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,7 +39,7 @@ public final class RemoteGameControl implements GameControl {
     private volatile String checkpoint;
     private volatile boolean stopped;
     private volatile int restarts;
-    private final Supplier<String[]> restartMessage;
+    private final String newGameSettings;
 
     /**
      * Hands a game to the worker and starts it there.
@@ -57,13 +56,12 @@ public final class RemoteGameControl implements GameControl {
         this.latest = session.status() == GameStatus.READY ? awaitingWorker(session.snapshot()) : session.snapshot();
         channel.onMessage(this::handle);
         if (session.status() == GameStatus.READY) {
-            String settings = WireCodec.settings(session.settings());
-            restartMessage = () -> new String[] {"NEW", settings};
+            newGameSettings = WireCodec.settings(session.settings());
             channel.send("INIT", catalogCsv);
-            channel.send("NEW", settings);
+            channel.send("NEW", newGameSettings);
         } else {
             GameMemento initial = session.toMemento();
-            restartMessage = () -> new String[] {"START", checkpoint};
+            newGameSettings = null;
             channel.send("INIT", catalogCsv);
             channel.send("START", () -> {
                 try {
@@ -107,9 +105,12 @@ public final class RemoteGameControl implements GameControl {
         }
         restarts++;
         LOG.warning("Game worker restarted; continuing the game from the last checkpoint");
-        String[] message = checkpoint != null ? new String[] {"START", checkpoint} : restartMessage.get();
         channel.send("INIT", catalogCsv);
-        channel.send(message[0], message[1]);
+        if (checkpoint == null && newGameSettings != null) {
+            channel.send("NEW", newGameSettings);
+        } else {
+            channel.send("START", () -> checkpoint);
+        }
     }
 
     private void keepCheckpoints() {
