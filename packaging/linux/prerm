@@ -1,0 +1,20 @@
+#!/bin/sh
+# prerm for ancient-seas. Replaces jpackage's template so that removing a menu entry that was never created, or
+# that the system cannot change, never blocks uninstalling the game.
+set -e
+
+case "$1" in
+    remove|upgrade|deconfigure)
+        xdg-desktop-menu uninstall /opt/ancient-seas/lib/ancient-seas-AncientSeas.desktop 2>/dev/null || true
+    ;;
+
+    failed-upgrade)
+    ;;
+
+    *)
+        echo "prerm called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

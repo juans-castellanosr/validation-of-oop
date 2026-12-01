@@ -255,6 +255,7 @@ jobs:
             --input input \
             --main-jar "ancient-seas-$VERSION.jar" \
             --main-class co.edu.autonoma.ancientseas.app.AncientSeasApp \
+            --resource-dir packaging/linux \
             --dest deb-out
           # jpackage's own file name differs between JDK builds, so take the only package it wrote.
           built=(deb-out/*.deb)

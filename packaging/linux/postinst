@@ -1,0 +1,22 @@
+#!/bin/sh
+# postinst for ancient-seas. Replaces jpackage's template so that the menu entry is optional: a system without a
+# writable menu folder (a minimal or headless install) still gets a working game instead of a failed package.
+set -e
+
+case "$1" in
+    configure)
+        if ! xdg-desktop-menu install /opt/ancient-seas/lib/ancient-seas-AncientSeas.desktop; then
+            echo "ancient-seas: no se pudo crear el acceso en el menú; el juego queda instalado en /opt/ancient-seas/bin/AncientSeas" >&2
+        fi
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

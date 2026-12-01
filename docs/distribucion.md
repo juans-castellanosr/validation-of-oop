@@ -21,7 +21,7 @@ El JAR es el mismo para los tres sistemas: Swing, sin dependencias, compilado pa
 - **JAR**: instala Java 17 o posterior (por ejemplo Temurin, de adoptium.net) y en una terminal ejecuta `java -jar ancient-seas-X.Y.Z.jar`. El doble clic también puede abrirlo si el sistema asocia los .jar con Java, algo que depende de cómo se instaló Java y que no se prueba automáticamente. Para usar otra carpeta de datos: `java -jar ancient-seas-X.Y.Z.jar /ruta/datos`.
 - **Windows**: descomprime el .zip donde quieras y abre `AncientSeas\AncientSeas.exe`.
 - **Linux**:
-  - con el .deb: `sudo apt install ./AncientSeas-X.Y.Z-linux-x64.deb`. Queda en el menú de juegos y en `/opt/ancient-seas`;
+  - con el .deb: `sudo apt install ./AncientSeas-X.Y.Z-linux-x64.deb`. Queda en `/opt/ancient-seas` y, si el sistema tiene menú de aplicaciones, en el menú de juegos. Sin ese menú, la instalación termina igual con un aviso y el juego se abre con `/opt/ancient-seas/bin/AncientSeas`;
   - con el .tar.gz: descomprímelo y ejecuta `AncientSeas/bin/AncientSeas`.
 - **macOS**: abre el .dmg y arrastra «AncientSeas» a Aplicaciones. Lee antes la sección de limitaciones.
 
