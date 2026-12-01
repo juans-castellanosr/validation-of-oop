@@ -4,12 +4,16 @@ La edición web de Ancient Seas está en <https://juans-castellanosr.github.io/v
 
 ## Cómo se publica
 
-El workflow `.github/workflows/deploy-cheerpj-pages.yml` se ejecuta con cada _push_ a `main` (o a mano desde **Actions**). Compila y prueba el proyecto con `./gradlew build`, comprueba que el JAR tenga la clase principal y el catálogo, y publica en GitHub Pages un sitio con dos archivos: `index.html` (el lanzador de `web/index.html`) y `ancient-seas.jar`. Para que funcione, el repositorio debe tener **Settings > Pages > Source** en **GitHub Actions**.
+El workflow `.github/workflows/deploy-cheerpj-pages.yml` se ejecuta con cada _push_ a `main` (o a mano desde **Actions**). Compila y prueba el proyecto con `./gradlew build`, comprueba que el JAR tenga la clase principal y el catálogo, y publica en GitHub Pages un sitio con cinco archivos: `index.html` (el lanzador de `web/index.html`), `ancient-seas.jar` y los tres scripts del motor en segundo plano (`game-worker.js`, `replay.js` y `metrics.js`). Para que funcione, el repositorio debe tener **Settings > Pages > Source** en **GitHub Actions**.
 
 ## Cómo funciona en el navegador
 
 - El lanzador inicia CheerpJ con Java 17 y ejecuta el JAR desde `/app/<ruta del sitio>/ancient-seas.jar`. En CheerpJ, `/app/` es la raíz del servidor, por eso la ruta incluye `/validation-of-oop/`.
 - Los datos del juego (catálogo, ajustes, partidas, puntuaciones y registro) quedan en `/files/ancient-seas/data`, que CheerpJ guarda en el almacenamiento del navegador (IndexedDB). En el primer arranque se copian el catálogo y los ajustes incluidos en el JAR.
+- La partida corre en un Web Worker, con su propio CheerpJ: ahí avanzan la simulación y el dibujo del océano, que Java2D graba como una lista de órdenes y el worker repite con Canvas2D sobre un `OffscreenCanvas` a la resolución real de la pantalla. La página conserva Swing (menús, HUD, diálogos, guardado y administración) y el hilo de la página queda libre para la interfaz.
+- El motor en segundo plano nunca escribe en la carpeta de datos del jugador: las partidas, puntuaciones y ajustes los guarda la página. Su máquina virtual usa carpetas propias (`/files/.game-worker/`).
+- Si el worker falla, la página lo reinicia y la partida sigue desde el último punto guardado en memoria (cada 5 segundos), en pausa. Tras tres fallos automáticos la página deja de reintentar y lo avisa.
+- Un navegador sin `OffscreenCanvas` en workers ejecuta todo el juego en la página, como la primera edición web: funciona igual, pero más lento.
 - Cada exportación se guarda como siempre en `data/exports` y además se copia a `/files/downloads`, cuyos archivos el navegador descarga al computador del visitante. El lanzador lo activa con la propiedad de Java `ancientseas.downloadsDir=/files/downloads`, que la edición de escritorio no usa.
 
 ## PIN de administración
@@ -22,14 +26,16 @@ En ambas ediciones el PIN por defecto calcula su huella solo cuando alguien inte
 
 ## Rendimiento
 
-CheerpJ ejecuta todos los hilos de Java en un solo hilo del navegador y no interrumpe a un hilo ocupado, y dibuja cada operación de Java2D por software, con un costo que crece con los píxeles de la pantalla. Por eso el mismo JAR que en escritorio va a 60 FPS es mucho más lento en el navegador, sobre todo en pantallas de alta densidad. Para reducir ese costo sin cambiar cómo se ve el juego:
+CheerpJ ejecuta todos los hilos de Java en un solo hilo del navegador y dibuja Java2D por software. En la primera edición web eso dejaba la partida en unos 9 FPS a densidad 1 y 3 FPS a densidad 2 (Chromium sin GPU, 1400 × 767). La edición actual separa el trabajo:
 
-- El fondo fijo del océano y el brillo de cada animal se dibujan una vez a la resolución real de la pantalla y luego solo se copian. Antes el fondo se guardaba a la mitad de resolución en pantallas de densidad 2, se veía borroso y copiarlo costaba unos 235 ms por fotograma.
-- Las hojas de las algas usan el color que su degradado tiene a esa altura, en lugar de un degradado por hoja.
-- Las animaciones del menú y de la pantalla final avanzan con el tiempo real, así que van a la misma velocidad aunque el navegador dibuje menos fotogramas.
-- La huella del PIN se calcula fuera del hilo de la interfaz y en tramos cortos, con el mensaje «Comprobando el PIN…», para que la página no se congele. En el navegador la comprobación tarda un poco más porque comparte el hilo con las animaciones.
+- la simulación y el dibujo del océano van en el worker, y el océano se pinta con Canvas2D del navegador en lugar de rasterizar Java2D en CheerpJ;
+- el brillo de los animales usa degradados nativos de Canvas2D;
+- las distancias entre vectores usan `Math.sqrt` en lugar de `Math.hypot`, con el mismo resultado y mucho menos costo en CheerpJ;
+- el HUD de Swing se repinta solo cuando llega un estado nuevo del juego.
 
-Mediciones en Chromium sin GPU (WSL2), ventana de 1400 × 767: el menú pasó de 14 a 18 FPS y la partida de 6 a 9 FPS con densidad 1; con densidad 2, el menú pasó de 3 a 8 FPS y la partida de 2 a 3 FPS. El objetivo de 60 FPS en el navegador sigue pendiente: en ese entorno, un repintado de Swing vacío en CheerpJ solo llega a unos 40 FPS.
+Las reglas, las criaturas, los efectos y la resolución son los mismos que en escritorio. Criterio de aceptación: al menos 35 estados nuevos de la simulación dibujados por segundo, de forma estable, durante una partida. Medido en Windows con Brave, densidad 1,25 y la ventana completa: más de 58 por segundo. El rendimiento depende del procesador del equipo.
+
+La página tiene un modo de laboratorio (`?lab=1`) con el panel de mediciones, la prueba automática de 60 segundos y el reinicio manual del worker. Sin ese parámetro no se mide nada ni se muestran esos controles.
 
 ## Limitaciones
 
@@ -37,8 +43,9 @@ Mediciones en Chromium sin GPU (WSL2), ventana de 1400 × 767: el menú pasó de
 - El PIN de la edición web es de cada navegador y perfil, usa una huella de bajo costo y solo protege la copia local de ese navegador; no es una autenticación de servidor. Si se borran los datos del sitio, vuelve a ser 1234.
 - La primera carga descarga el entorno de Java y en las pruebas tardó cerca de un minuto en mostrar el menú; las siguientes aprovechan la caché del navegador.
 - La edición web usa CheerpJ Community Edition, gratuita para uso personal y no comercial, como este proyecto académico. La página muestra la atribución "Built with CheerpJ".
-- Se probó en Chromium. Firefox y Safari no se probaron.
-- La fluidez depende de la velocidad del procesador y de la densidad de la pantalla, no de la tarjeta gráfica, porque CheerpJ dibuja por software. Con zoom del 150 % o 200 % el juego va más lento que al 100 %.
+- Se probó en Chromium (Linux) y en Brave (Windows). Firefox y Safari no se probaron.
+- La fluidez depende sobre todo del procesador. Los menús y diálogos de Swing siguen dibujándose por software en la página, así que con zoom del 150 % o 200 % van más lentos que al 100 %.
+- Durante unos minutos después de publicar una versión nueva, el navegador puede tener en caché parte de los archivos anteriores. Si el juego no arranca justo después de una actualización, basta con recargar la página.
 
 ## Mantenimiento
 

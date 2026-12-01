@@ -5,7 +5,7 @@
 Requisito: **Java 17 o superior** y una pantalla gráfica (sin pantalla el programa se cierra con un aviso).
 
 ```bash
-java -jar ancient-seas-1.0.0.jar [carpeta-de-datos]
+java -jar ancient-seas-1.1.0.jar [carpeta-de-datos]
 ```
 
 - Sin argumento, el programa usa la carpeta `data` junto al lugar desde donde se lanzó.

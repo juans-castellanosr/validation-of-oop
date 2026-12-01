@@ -6,9 +6,18 @@ Proyecto final de **Programación Orientada a Objetos (103018)**, Universidad Au
 
 También se puede jugar en el navegador, sin instalar Java, en <https://juans-castellanosr.github.io/validation-of-oop/>. Esa edición ejecuta el mismo JAR con CheerpJ y guarda los datos en cada navegador; los detalles están en [Publicación web con CheerpJ](docs/publicacion-cheerpj.md).
 
+## Descargar y jugar
+
+En la página de versiones (Releases) del repositorio hay dos opciones:
+
+- **`ancient-seas-X.Y.Z.jar`**: un solo archivo para Windows, Linux y macOS. Requiere Java 17 o posterior. Se ejecuta con `java -jar ancient-seas-X.Y.Z.jar`.
+- **Paquetes nativos**: traen su propio Java, así que no hace falta instalarlo. Hay versión para Windows x64 (.zip), Linux x64 (.deb y .tar.gz) y macOS Intel y Apple Silicon (.dmg).
+
+Los paquetes de macOS no tienen firma de Apple. Cómo abrirlos, cómo comprobar las descargas y cómo se publica una versión está en [Distribución](docs/distribucion.md).
+
 ## Requisitos
 
-- Java 17 o posterior para ejecutar y para compilar. El _wrapper_ de Gradle está incluido.
+- Java 17 o posterior para ejecutar el JAR y para compilar. El _wrapper_ de Gradle está incluido.
 - Sin dependencias en ejecución. Las pruebas usan JUnit y JaCoCo.
 
 ## Compilar, probar y ejecutar
@@ -25,22 +34,32 @@ Reunir el JAR, los datos iniciales, la partida de ejemplo, el Javadoc y la cober
 ./gradlew deliverables
 ```
 
-Ejecutar el juego con la carpeta `./data` o con otra carpeta de datos:
+Ejecutar el juego con la carpeta de datos por defecto o con otra carpeta de datos:
 
 ```bash
-java -jar build/libs/ancient-seas-1.0.0.jar
-java -jar build/libs/ancient-seas-1.0.0.jar /ruta/datos
+java -jar build/libs/ancient-seas-1.1.0.jar
+java -jar build/libs/ancient-seas-1.1.0.jar /ruta/datos
 ```
 
 Al primer arranque se crea la carpeta de datos con el catálogo y los ajustes; los archivos existentes nunca se sobrescriben. Ninguna instalación nueva trae partidas guardadas, tampoco la de `build/deliverables/app`. La partida de ejemplo del entregable está en `build/deliverables/app/examples/sample-save.xml`, fuera de `data/saves/`. Para verla en el juego hay que copiarla a `data/saves/` y elegir "Continuar partida guardada".
 
 | Resultado          | Ubicación                                   |
 | ------------------ | ------------------------------------------- |
-| JAR                | `build/libs/ancient-seas-1.0.0.jar`         |
+| JAR                | `build/libs/ancient-seas-1.1.0.jar`         |
 | Cobertura (JaCoCo) | `build/reports/jacoco/test/html/index.html` |
 | Javadoc            | `build/docs/javadoc/index.html`             |
 
 ## Carpeta de datos
+
+Si se pasa una carpeta al ejecutar, se usa esa. Si no:
+
+- se usa `./data`, en la carpeta desde donde se ejecuta el juego, cuando ya existe y se puede escribir en ella (por ejemplo `build/deliverables/app/data`);
+- si no existe, se usa la carpeta de datos del usuario:
+  - Windows: `%APPDATA%\AncientSeas`;
+  - macOS: `~/Library/Application Support/AncientSeas`;
+  - Linux: `~/.local/share/ancient-seas`, o `$XDG_DATA_HOME/ancient-seas` si está definida.
+
+Los paquetes nativos y el JAR abierto con doble clic en macOS siempre usan la carpeta del usuario, porque se instalan o se abren desde carpetas en las que no se puede escribir.
 
 ```text
 data/
@@ -87,5 +106,6 @@ Las filas inválidas se omiten y se informan con su número; las columnas descon
 - [Fuentes y licencias](docs/fuentes.md)
 - [Registro de prompts](docs/registro-prompts.md)
 - [Publicación web con CheerpJ](docs/publicacion-cheerpj.md)
+- [Distribución: descargas, requisitos y publicación de versiones](docs/distribucion.md)
 
 [figma]: https://www.figma.com/design/DTPk4klHXuG0AKrn12FBri/OOP-103018-Ancient-Seas
