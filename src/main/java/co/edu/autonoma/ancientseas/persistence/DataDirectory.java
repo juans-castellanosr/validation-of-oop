@@ -42,15 +42,6 @@ public final class DataDirectory {
                 System.getenv(), System.getProperty("user.home")));
     }
 
-    /**
-     * Chooses the default data folder; see {@link #defaultLocation()}.
-     *
-     * @param workingData the {@code data} folder of the working directory
-     * @param osName      the operating system's name, as in the {@code os.name} property
-     * @param environment the environment variables
-     * @param userHome    the user's home folder
-     * @return the folder to use
-     */
     static Path defaultRoot(Path workingData, String osName, Map<String, String> environment, String userHome) {
         if (Files.isDirectory(workingData) && Files.isWritable(workingData)) {
             return workingData;

@@ -43,8 +43,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A Graphics2D that records what the unchanged ocean renderer draws into a flat command buffer, so
- * one JavaScript call per frame can replay it with the browser's Canvas2D at device resolution.
+ * A Graphics2D that records what the ocean renderer draws into a flat command buffer, so one JavaScript
+ * call per frame can replay it with the browser's Canvas2D at device resolution.
  */
 public final class RecordingGraphics2D extends Graphics2D {
 
@@ -65,11 +65,6 @@ public final class RecordingGraphics2D extends Graphics2D {
         private int length;
         private final StringBuilder strings = new StringBuilder();
         private int stringCount;
-        /**
-         * Frames an image may go undrawn before its upload is released, about ten seconds at 60 frames per
-         * second. Images the renderer stops using, such as halo sprites its cache evicted or a background cached
-         * for an old size, would otherwise stay referenced here and on the canvas side for the whole session.
-         */
         static final int RELEASE_AFTER_FRAMES = 600;
         private static final int RELEASE_SCAN_EVERY = 60;
         private final Map<Image, Upload> uploads = new IdentityHashMap<>();
@@ -589,12 +584,6 @@ public final class RecordingGraphics2D extends Graphics2D {
         throw new UnsupportedOperationException("clipping is not used by the ocean renderer");
     }
 
-    /**
-     * Returns the context text is measured in, built as a real {@code Graphics2D} builds it: the current scale
-     * without its translation, and the current text antialiasing and fractional-metrics hints. Measuring in any
-     * other context lays text out differently from the desktop's Java2D, for example key hints that drift
-     * sideways at high pixel densities.
-     */
     @Override
     public FontRenderContext getFontRenderContext() {
         Object textAntialiasing = hints.get(RenderingHints.KEY_TEXT_ANTIALIASING);
@@ -651,7 +640,6 @@ public final class RecordingGraphics2D extends Graphics2D {
         }
     }
 
-    /** Measures text with a scratch Java2D context set to this one's scale and hints; see {@link #getFontRenderContext()}. */
     @Override
     public FontMetrics getFontMetrics(Font f) {
         Graphics2D metrics = recorder.metrics;

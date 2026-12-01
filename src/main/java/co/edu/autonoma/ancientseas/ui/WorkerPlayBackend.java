@@ -9,7 +9,6 @@ import co.edu.autonoma.ancientseas.web.RemoteGameControl;
 import co.edu.autonoma.ancientseas.web.WorkerChannel;
 import java.util.function.Supplier;
 
-/** The browser edition's backend: games run in the worker, the page keeps only the Swing interface. */
 final class WorkerPlayBackend implements PlayBackend {
 
     private final WorkerChannel channel;

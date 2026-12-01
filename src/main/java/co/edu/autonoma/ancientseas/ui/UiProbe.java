@@ -60,8 +60,6 @@ public final class UiProbe {
             if (!c.isShowing()) {
                 continue;
             }
-            // A component may be found by its name and, if it is a button with text, also by that text: Swing names
-            // the buttons of its option dialogs generically (OptionPane.button), so only their text tells them apart.
             List<String> ids = new ArrayList<>();
             if (c.getName() != null && !c.getName().startsWith("null.")) {
                 ids.add(c.getName());

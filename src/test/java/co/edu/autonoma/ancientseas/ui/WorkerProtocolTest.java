@@ -34,7 +34,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
-/** Runs the page side and the worker side of the protocol against each other in one JVM. */
 class WorkerProtocolTest {
 
     private static class Pipe {
@@ -230,7 +229,6 @@ class WorkerProtocolTest {
     void aRestartedWorkerKeepsTheProgressOfANewGameThatWasNeverSaved() throws Exception {
         Pipe pipe = new Pipe();
         RemoteGameControl game = startGame(pipe);
-        // Longer than the checkpoint period, with no save or other request for a memento from this side.
         await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > 6.5);
 
         pipe.toPage.add("RESTARTED 0 -");
@@ -303,7 +301,6 @@ class WorkerProtocolTest {
         assertEquals(last, game.latest());
     }
 
-    /** A canvas that never asks for frames; the protocol tests only exercise the game and its messages. */
     private static final class QuietCanvas implements WorkerCanvas {
         @Override
         public double pixelRatio() {

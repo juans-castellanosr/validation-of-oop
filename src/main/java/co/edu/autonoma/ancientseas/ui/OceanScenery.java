@@ -53,12 +53,6 @@ final class OceanScenery {
         }
     }
 
-    /**
-     * Paints the still part of the ocean from an image drawn once at the screen's real pixel size and copied
-     * with a whole-pixel offset. Caching it at the logical size and letting the high-density transform scale
-     * it blurred the background on HiDPI screens, and in the browser runtime that scaled copy alone took
-     * about 235 ms per frame at a density of 2.
-     */
     void paintBackground(Graphics2D g, int width, int height) {
         AffineTransform device = g.getTransform();
         int type = device.getType() & ~(AffineTransform.TYPE_TRANSLATION | AffineTransform.TYPE_MASK_SCALE);

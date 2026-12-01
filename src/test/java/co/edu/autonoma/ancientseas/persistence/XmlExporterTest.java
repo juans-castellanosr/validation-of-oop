@@ -58,7 +58,6 @@ class XmlExporterTest {
 
     @Test
     void tabsAndLineBreaksInANameReadBackExactly() throws Exception {
-        // An XML reader turns these characters into spaces in an attribute unless they are written as references.
         ScoreEntry spaced = new ScoreEntry("Ana\tMaría\nRuiz\rLópez", 42, GrowthStage.ADULT, GameStatus.WON, 61.5,
                 Difficulty.NORMAL, LocalDateTime.of(2026, 11, 21, 9, 0));
         Path file = dir.resolve("scores.xml");

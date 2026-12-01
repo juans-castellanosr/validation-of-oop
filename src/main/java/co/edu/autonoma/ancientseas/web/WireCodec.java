@@ -203,8 +203,6 @@ public final class WireCodec {
         return c;
     }
 
-    // An empty string would be an empty word, which the space-separated format cannot hold. URLEncoder always
-    // encodes '~', so no encoded text is ever this marker.
     private static final String EMPTY_TEXT = "~";
 
     private static String text(String s) {

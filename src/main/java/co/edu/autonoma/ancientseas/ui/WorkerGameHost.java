@@ -194,13 +194,6 @@ public final class WorkerGameHost {
         }
     }
 
-    /**
-     * Exercises the hand-off path once while the worker has nothing else to do, so the first real game does
-     * not pay for loading and compiling the XML, restore and drawing code. Uses the catalog bundled in the
-     * JAR and keeps nothing. The steps run in the order the first frame needs them; messages that only
-     * configure the worker are handled between steps, and a game hand-off stops the warm-up so an early
-     * «Jugar» or a restart after a failure is served at once (whatever was not warmed loads on first use).
-     */
     private void warmUp() {
         long t0 = System.nanoTime();
         StringBuilder steps = new StringBuilder();
@@ -236,7 +229,6 @@ public final class WorkerGameHost {
         return !early.isEmpty();
     }
 
-    /** The warm-up's steps; each loads and compiles one part of the hand-off path. */
     private static final class WarmUp {
         private SpeciesCatalog bundled;
         private GameSession sample;
@@ -358,15 +350,10 @@ public final class WorkerGameHost {
             control.shutdown();
             control = null;
         }
-        // Messages the stopped game queued must not appear over the next one.
         engineMessages.clear();
         applied.clear();
     }
 
-    /**
-     * A command the game thread has applied, with the snapshot that was current when it was applied: the first
-     * frame showing any other snapshot is the first to reflect the command.
-     */
     private record AppliedCommand(int seq, GameSnapshot before) {
     }
 

@@ -71,12 +71,6 @@ public final class MainWindow extends JFrame {
                 services::catalog));
     }
 
-    /**
-     * Builds the main window with the given place to run and draw games.
-     *
-     * @param services the museum services
-     * @param backend  where games are simulated and drawn
-     */
     MainWindow(MuseumServices services, PlayBackend backend) {
         super("Ancient Seas: un océano prehistórico para explorar");
         this.services = services;

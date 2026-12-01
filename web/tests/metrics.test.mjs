@@ -1,5 +1,3 @@
-// Synthetic regression tests of the capture math (web/metrics.js). They feed volumes far beyond a
-// 10-minute soak without playing; they are not a stability validation of the game.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

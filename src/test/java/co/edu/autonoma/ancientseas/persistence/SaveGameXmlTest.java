@@ -94,7 +94,6 @@ class SaveGameXmlTest {
 
     @Test
     void aCarriageReturnInsideTheNameSurvivesSavingAndLoading() throws Exception {
-        // An XML reader turns a literal carriage return in text into a line feed.
         GameMemento named = new GameMemento(
                 new GameSettings(memento.settings().difficulty(), 20, memento.settings().eventFrequency(), "Ana\rMaría\tRuiz"),
                 memento.elapsedSeconds(), memento.nextId(), memento.creatures(), memento.food(), memento.events(),

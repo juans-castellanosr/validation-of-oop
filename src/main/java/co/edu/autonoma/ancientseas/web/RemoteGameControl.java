@@ -80,11 +80,6 @@ public final class RemoteGameControl implements GameControl {
         keeper.start();
     }
 
-    /**
-     * The picture shown until the worker publishes its first state. A new game is created again in the worker
-     * from the settings alone, so the creatures and food of this side's copy never exist there; only the
-     * values every new game starts with are kept, and the world is left empty.
-     */
     private static GameSnapshot awaitingWorker(GameSnapshot local) {
         return new GameSnapshot(local.status(), local.elapsedSeconds(), local.score(), local.health(), local.oxygen(),
                 local.growth(), local.stage(), local.width(), local.height(), List.of(), List.of(),
@@ -124,7 +119,6 @@ public final class RemoteGameControl implements GameControl {
             } catch (InterruptedException e) {
                 return;
             }
-            // Only a game in play has progress worth keeping; a new game gets its first checkpoint here too.
             GameStatus status = latest.status();
             if (!stopped && (status == GameStatus.RUNNING || status == GameStatus.PAUSED)) {
                 channel.ask("MEMENTO_Q", "").thenAccept(xml -> {

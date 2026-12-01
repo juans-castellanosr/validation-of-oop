@@ -14,13 +14,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Paints the soft glow around a creature. The glow never changes for a given colour and on-screen size, so
- * it is rasterized once per size at device resolution and then copied with a whole-pixel offset. In the
- * browser runtime a radial gradient fill costs about 2 ms each while such a copy costs a fraction of that;
- * the 45 glows of a game frame took about 36 ms. The least recently used sizes are dropped once the cache
- * holds about four million pixels (16 MB). Used on the event dispatch thread only.
- */
 final class HaloSprites {
 
     private static final float SOLID_FRACTION = 0.35f;
@@ -32,15 +25,6 @@ final class HaloSprites {
     private final Map<Key, BufferedImage> sprites = new LinkedHashMap<>(64, 0.75f, true);
     private long cachedPixels;
 
-    /**
-     * Paints a glow centred on the user-space origin, fading from {@code color} to transparent at
-     * {@code radius}.
-     *
-     * @param g      where to paint; its transform must not rotate or shear, otherwise the glow is drawn
-     *               directly
-     * @param radius the outer radius in user space
-     * @param color  the colour at the centre, alpha included
-     */
     void paint(Graphics2D g, double radius, Color color) {
         AffineTransform transform = g.getTransform();
         int type = transform.getType() & ~(AffineTransform.TYPE_TRANSLATION | AffineTransform.TYPE_MASK_SCALE);
@@ -94,14 +78,6 @@ final class HaloSprites {
         return sprite;
     }
 
-    /**
-     * Paints the glow as its radial gradient, without the sprite cache. Used where the target draws gradients
-     * natively (the browser canvas), so caching pixels would only add rasterization and uploads.
-     *
-     * @param g      where to paint
-     * @param radius the outer radius in user space
-     * @param color  the colour at the centre, alpha included
-     */
     static void paintGradient(Graphics2D g, double radius, Color color) {
         paintDirect(g, radius, color);
     }

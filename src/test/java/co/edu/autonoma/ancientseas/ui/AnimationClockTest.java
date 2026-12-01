@@ -22,7 +22,6 @@ class AnimationClockTest {
 
     @Test
     void negativeReadingsStillMeasureTime() {
-        // System.nanoTime() has an arbitrary origin and may be negative.
         AnimationClock clock = new AnimationClock(() -> now);
         now = -5_000_000_000L;
 

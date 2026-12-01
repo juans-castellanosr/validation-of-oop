@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/** Runs the game on a {@link GameEngine} thread of this program, as the desktop edition always has. */
+/** Runs the game on a {@link GameEngine} thread of this program. */
 public final class LocalGameControl implements GameControl {
 
     private final GameEngine engine;

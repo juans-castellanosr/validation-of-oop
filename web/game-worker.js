@@ -1,15 +1,9 @@
-// Game worker: runs WorkerGameHost (the game and its renderer) in its own CheerpJ, headless, and replays each
-// recorded frame on the OffscreenCanvas transferred by the page. In the page's lab mode it also measures what
-// reaches the screen; otherwise it keeps no measurements.
 importScripts('https://cjrtnc.leaningtech.com/5.0/loader.js', 'replay.js', 'metrics.js');
 const abs = () => performance.timeOrigin + performance.now();
 let lab = false, badFrameReported = false, cv = null, g = null, dpr = 1, viewW = 0, viewH = 0, pending = null, wantFrame = true, lastDraw = 0;
 const images = [], inbox = [];
 const report = text => postMessage({ type: 'line', line: 'LOG 0 ' + btoa(unescape(encodeURIComponent(text))) });
 
-// Metrics. A drawn frame is a recorded frame replayed on the canvas inside a rAF callback, which is the last
-// point JavaScript can observe; the compositor presents it at the next vsync, which no web API exposes.
-// A new simulation state is a drawn frame whose snapshot has a different simulated time than the previous one.
 const RUNNING = 1, WARM_UP_MS = 2000, STAMP_TIMEOUT_MS = 2000;
 const stamps = new Map(), sessions = [];
 let lastDrawSim = -1, cur = null, stampsSent = 0, stampsResolved = 0, stampsLost = 0;
@@ -39,8 +33,6 @@ function draw(f, now) {
   lastDraw = t1;
   const isNew = f.sim !== lastDrawSim; lastDrawSim = f.sim; if (isNew) s1.newStates++;
   lastSim = f.sim; lastDrawnAt = t1;
-  // Simulation ticks are counted from simulated time (one tick is 1/60 s of game time), so they measure the
-  // engine's real pace independently of how many frames reach the screen.
   if (f.status === RUNNING) { if (s1.simFirst === null) { s1.simFirst = f.sim; s1.simFirstAt = t1; } s1.simLast = f.sim; s1.simLastAt = t1; }
   if (lab && f.status === RUNNING && !cur) captureOpen(t1);
   if (f.status !== RUNNING && cur) { cur.end = t1; cur = null; }
@@ -107,7 +99,6 @@ onmessage = async (e) => {
   cv.addEventListener?.('contextlost', () => report('canvas context lost'));
   cv.addEventListener?.('contextrestored', () => report('canvas context restored'));
   loadSceneFonts(self.fonts).catch(err => report('scene fonts unavailable, using sans-serif: ' + err)).then(() => requestAnimationFrame(loop));
-  // The worker's JVM gets its own home and temp folders so it never writes the same files as the page's JVM.
   try {
     await cheerpjInit({ version: 17, javaProperties: ['java.awt.headless=true', 'user.home=/files/.game-worker/home', 'java.io.tmpdir=/files/.game-worker/tmp'], natives: {
       Java_co_edu_autonoma_ancientseas_web_BrowserWorkerLink_postLine(lib, line) { postMessage({ type: 'line', line }); },

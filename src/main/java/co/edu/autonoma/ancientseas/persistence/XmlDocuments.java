@@ -33,13 +33,6 @@ final class XmlDocuments {
         return newBuilder().parse(in);
     }
 
-    /**
-     * Writes a document built by this application (elements, attributes and text only) as indented UTF-8 XML.
-     * It serializes the tree directly instead of running an identity {@code Transformer}: the transformer loads
-     * the whole XSLT stack (about 190 classes), which in the browser runtime made the first save of a session
-     * take several seconds. Characters that an XML reader would normalize are written as character references,
-     * as the transformer did, so every value reads back exactly as it was written.
-     */
     static byte[] toBytes(Document document) {
         StringBuilder xml = new StringBuilder(DECLARATION);
         writeElement(xml, document.getDocumentElement(), 0);
@@ -73,10 +66,6 @@ final class XmlDocuments {
         xml.append("</").append(element.getTagName()).append('>');
     }
 
-    /**
-     * Appends a value with the markup characters escaped. In attributes, readers turn tabs and line breaks into
-     * spaces, and in text they turn carriage returns into line feeds, so those are written as references.
-     */
     private static void escape(StringBuilder xml, String value, boolean attribute) {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
