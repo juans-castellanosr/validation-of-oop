@@ -8,7 +8,7 @@ Requisito: **Java 17 o superior** y una pantalla gráfica (sin pantalla el progr
 java -jar ancient-seas-1.1.0.jar [carpeta-de-datos]
 ```
 
-- Sin argumento, el programa usa la carpeta `data` junto al lugar desde donde se lanzó.
+- Sin argumento, el programa usa la carpeta `data` de la carpeta desde donde se lanzó, si existe y se puede escribir en ella. Si no, usa la carpeta de datos del usuario: `%APPDATA%\AncientSeas` en Windows, `~/Library/Application Support/AncientSeas` en macOS y `~/.local/share/ancient-seas` en Linux (o `$XDG_DATA_HOME/ancient-seas` si esa variable está definida). Los detalles están en el README, en «Carpeta de datos».
 - Con argumento, usa esa carpeta. Así se puede tener una instalación en una memoria USB o copiarla a otro equipo.
 - Si la carpeta no se puede crear o escribir, el programa muestra un aviso y se cierra.
 
@@ -26,7 +26,7 @@ En el primer arranque se crean las carpetas y se copian el catálogo y los ajust
 | `admin.properties`    | Huella del PIN        | Primer cambio de PIN      |
 | `scores.csv`          | Historial de partidas | Primera partida terminada |
 
-Todas las rutas están dentro de la carpeta de datos (`data/` por defecto).
+Todas las rutas están dentro de la carpeta de datos que se esté usando: la indicada como argumento, `data/` en la carpeta de inicio o la carpeta de datos del usuario, según la regla anterior. El registro `ancient-seas.log` indica al arrancar qué carpeta se usa.
 
 Para hacer una copia de seguridad basta copiar la carpeta completa.
 
