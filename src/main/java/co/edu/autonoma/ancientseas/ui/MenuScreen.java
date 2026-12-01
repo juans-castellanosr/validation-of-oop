@@ -29,7 +29,7 @@ final class MenuScreen extends JPanel {
 
     private static final int FRAME_MILLIS = 16;
 
-    private final transient OceanRenderer renderer = new OceanRenderer();
+    private final transient OceanRenderer renderer = new OceanRenderer(false);
     private final Timer animation;
     private final JButton first;
     private final JPanel card;

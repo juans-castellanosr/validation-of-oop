@@ -1,13 +1,16 @@
 package co.edu.autonoma.ancientseas.ui;
 
 import co.edu.autonoma.ancientseas.catalog.SpeciesCatalog;
-import co.edu.autonoma.ancientseas.game.GameEngine;
+import co.edu.autonoma.ancientseas.game.GameCommand;
+import co.edu.autonoma.ancientseas.game.GameControl;
 import co.edu.autonoma.ancientseas.game.GameMemento;
 import co.edu.autonoma.ancientseas.game.GameSession;
 import co.edu.autonoma.ancientseas.game.GameSettings;
 import co.edu.autonoma.ancientseas.game.GameSnapshot;
 import co.edu.autonoma.ancientseas.game.GameStatus;
 import co.edu.autonoma.ancientseas.game.ScoreEntry;
+import co.edu.autonoma.ancientseas.web.BrowserWorkerLink;
+import co.edu.autonoma.ancientseas.web.WorkerChannel;
 import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
@@ -43,7 +46,8 @@ public final class MainWindow extends JFrame {
     private final JPanel screens = new JPanel(cards);
     private final MenuScreen menu;
     private final GameScreen game;
-    private transient GameEngine engine;
+    private transient GameControl engine;
+    private final transient PlayBackend backend;
     private transient SwingWorker<Optional<Path>, Void> saving;
 
     /**
@@ -52,8 +56,31 @@ public final class MainWindow extends JFrame {
      * @param services data, files and log used by the interface
      */
     public MainWindow(MuseumServices services) {
+        this(services, PlayBackend.local());
+    }
+
+    /**
+     * Builds the browser edition's window, whose games run in the page's game worker.
+     *
+     * @param services data, files and log used by the interface
+     * @return the window; it is shown by {@link #open()}
+     */
+    public static MainWindow withGameWorker(MuseumServices services) {
+        return new MainWindow(services, new WorkerPlayBackend(
+                new WorkerChannel(new BrowserWorkerLink()),
+                services::catalog));
+    }
+
+    /**
+     * Builds the main window with the given place to run and draw games.
+     *
+     * @param services the museum services
+     * @param backend  where games are simulated and drawn
+     */
+    MainWindow(MuseumServices services, PlayBackend backend) {
         super("Ancient Seas: un océano prehistórico para explorar");
         this.services = services;
+        this.backend = backend;
         menu = new MenuScreen(menuButton("Jugar", Theme.GREEN, this::play),
                 menuButton("Continuar partida guardada", Theme.SEA, this::continueSavedGame),
                 menuButton("Conoce las especies", Theme.SEA,
@@ -62,7 +89,7 @@ public final class MainWindow extends JFrame {
                 menuButton("Ajustes", Theme.SEA, this::openSettings),
                 menuButton("Administración del museo", Theme.SEA, this::openAdministration),
                 menuButton("Salir", Theme.GREY, this::quit));
-        game = new GameScreen(new GameActions());
+        game = new GameScreen(new GameActions(), backend.createDisplay());
         screens.add(menu, MENU);
         screens.add(game, GAME);
         setContentPane(screens);
@@ -109,6 +136,7 @@ public final class MainWindow extends JFrame {
 
     private JButton menuButton(String text, java.awt.Color color, Runnable action) {
         JButton b = UiFactory.button(text, color);
+        b.setName("menu." + text);
         b.addActionListener(e -> action.run());
         return b;
     }
@@ -174,13 +202,8 @@ public final class MainWindow extends JFrame {
 
     private void startEngine(GameSession session) {
         stopEngine();
-        engine = new GameEngine(session, game.listener());
-        engine.launch();
-        engine.submit(s -> {
-            if (s.status() == GameStatus.READY) {
-                s.start();
-            }
-        });
+        engine = backend.start(session, game.listener());
+        engine.send(new GameCommand.StartIfReady());
         menu.stopAnimation();
         cards.show(screens, GAME);
         game.attach(engine);
@@ -218,34 +241,24 @@ public final class MainWindow extends JFrame {
         menu.startAnimation();
     }
 
-    private record DialogPause(GameEngine engine, CompletableFuture<Boolean> pausedByUs) {
+    private record DialogPause(GameControl engine, CompletableFuture<Boolean> pausedByUs) {
     }
 
     private DialogPause pauseForDialog() {
         if (engine == null) {
             return new DialogPause(null, CompletableFuture.completedFuture(false));
         }
-        return new DialogPause(engine, engine.query(s -> {
-            if (s.status() == GameStatus.RUNNING) {
-                s.pause();
-                return true;
-            }
-            return false;
-        }));
+        return new DialogPause(engine, engine.pauseIfRunning());
     }
 
     private void resumeAfterDialog(DialogPause pause) {
         if (pause.engine() == null || pause.engine() != engine) {
             return;
         }
-        GameEngine paused = pause.engine();
+        GameControl paused = pause.engine();
         pause.pausedByUs().thenAccept(didPause -> {
             if (didPause) {
-                paused.submit(s -> {
-                    if (s.status() == GameStatus.PAUSED) {
-                        s.resume();
-                    }
-                });
+                paused.send(new GameCommand.ResumeIfPaused());
             }
         });
     }
@@ -366,8 +379,7 @@ public final class MainWindow extends JFrame {
                 game.showMessage("Ya se está guardando la partida, espera un momento.");
                 return;
             }
-            CompletableFuture<Optional<GameMemento>> memento = engine.query(
-                    s -> s.status().isFinal() ? Optional.empty() : Optional.of(s.toMemento()));
+            CompletableFuture<Optional<GameMemento>> memento = engine.memento();
             saving = new SwingWorker<Optional<Path>, Void>() {
                 @Override
                 protected Optional<Path> doInBackground() throws Exception {
@@ -406,7 +418,7 @@ public final class MainWindow extends JFrame {
             boolean end = UiFactory.confirm(MainWindow.this, "¿Terminar la partida?", "Si terminas ahora, se "
                     + "guardará tu puntuación, pero no podrás seguir esta partida.", "Sí, terminar", "No, seguir jugando");
             if (end && pause.engine() == engine) {
-                pause.engine().submit(GameSession::end);
+                pause.engine().send(new GameCommand.End());
             } else {
                 resumeAfterDialog(pause);
             }
@@ -427,7 +439,7 @@ public final class MainWindow extends JFrame {
                 return;
             }
             String player = services.settings().playerName();
-            engine.query(s -> s.result(player, LocalDateTime.now())).whenComplete((result, error) ->
+            engine.result(player, LocalDateTime.now()).whenComplete((result, error) ->
                     javax.swing.SwingUtilities.invokeLater(() -> {
                         if (error != null || result.isEmpty()) {
                             gameFailed(error != null ? error : new IllegalStateException("No result for final game"));

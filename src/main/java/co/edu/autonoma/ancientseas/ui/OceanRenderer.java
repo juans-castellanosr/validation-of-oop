@@ -41,6 +41,17 @@ final class OceanRenderer {
 
     private final OceanScenery scenery = new OceanScenery();
     private final HaloSprites halos = new HaloSprites();
+    private final boolean canvasTarget;
+
+    /**
+     * Creates a renderer.
+     *
+     * @param canvasTarget whether frames go to a canvas that draws gradients natively (the browser worker),
+     *                     where glows are recorded as gradients instead of cached Java2D sprites
+     */
+    OceanRenderer(boolean canvasTarget) {
+        this.canvasTarget = canvasTarget;
+    }
     private final Map<Long, Look> looks = new HashMap<>();
     private boolean reducedMotion;
     private long frame;
@@ -138,7 +149,12 @@ final class OceanRenderer {
         AffineTransform saved = g.getTransform();
         g.translate(view.x(), view.y());
         double r = view.radius();
-        halos.paint(g, r * 1.7, view.player() ? PLAYER_HALO : CREATURE_HALO);
+        Color halo = view.player() ? PLAYER_HALO : CREATURE_HALO;
+        if (canvasTarget) {
+            HaloSprites.paintGradient(g, r * 1.7, halo);
+        } else {
+            halos.paint(g, r * 1.7, halo);
+        }
         if (view.player()) {
             paintPlayerRing(g, r, view.recovering());
         }

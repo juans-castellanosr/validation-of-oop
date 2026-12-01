@@ -69,6 +69,9 @@ final class ResultsDialog extends JDialog {
         JButton menu = UiFactory.button("Menú", Theme.GREY);
         JButton export = UiFactory.button("Exportar informe", Theme.SEA);
         JButton again = UiFactory.button("Jugar otra vez", Theme.GREEN);
+        menu.setName("results.menu");
+        export.setName("results.export");
+        again.setName("results.playAgain");
         menu.addActionListener(e -> dispose());
         export.addActionListener(e -> onExport.run());
         again.addActionListener(e -> {

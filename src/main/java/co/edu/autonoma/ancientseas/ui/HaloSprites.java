@@ -94,6 +94,18 @@ final class HaloSprites {
         return sprite;
     }
 
+    /**
+     * Paints the glow as its radial gradient, without the sprite cache. Used where the target draws gradients
+     * natively (the browser canvas), so caching pixels would only add rasterization and uploads.
+     *
+     * @param g      where to paint
+     * @param radius the outer radius in user space
+     * @param color  the colour at the centre, alpha included
+     */
+    static void paintGradient(Graphics2D g, double radius, Color color) {
+        paintDirect(g, radius, color);
+    }
+
     private static void paintDirect(Graphics2D g, double radius, Color color) {
         Color clear = new Color(color.getRed(), color.getGreen(), color.getBlue(), 0);
         g.setPaint(new RadialGradientPaint(new Point2D.Double(0, 0), (float) radius,
