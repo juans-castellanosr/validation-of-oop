@@ -27,13 +27,17 @@ final class MenuScreen extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OceanRenderer renderer = new OceanRenderer();
+    private static final int FRAME_MILLIS = 16;
+
+    private final transient OceanRenderer renderer = new OceanRenderer(false);
     private final Timer animation;
     private final JButton first;
     private final JPanel card;
     private final JPanel intro;
     private final JPanel actions;
+    private final transient AnimationClock clock = new AnimationClock();
     private double time;
+    private double frameStep;
 
     MenuScreen(JButton... buttons) {
         super(new GridBagLayout());
@@ -83,8 +87,9 @@ final class MenuScreen extends JPanel {
         this.card = panel;
         this.intro = intro;
         this.actions = actions;
-        animation = new Timer(33, e -> {
-            time += 0.033;
+        animation = new Timer(FRAME_MILLIS, e -> {
+            frameStep = clock.tick();
+            time += frameStep;
             repaint();
         });
     }
@@ -130,6 +135,7 @@ final class MenuScreen extends JPanel {
     }
 
     void startAnimation() {
+        clock.reset();
         animation.start();
         SwingUtilities.invokeLater(first::requestFocusInWindow);
     }
@@ -146,7 +152,7 @@ final class MenuScreen extends JPanel {
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
-            renderer.paint(g2, getWidth(), getHeight(), null, time, 0.033, null);
+            renderer.paint(g2, getWidth(), getHeight(), null, time, frameStep, null);
         } finally {
             g2.dispose();
         }

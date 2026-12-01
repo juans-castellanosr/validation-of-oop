@@ -1,11 +1,15 @@
 package co.edu.autonoma.ancientseas.admin;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Protects the administration mode with a numeric PIN. Only a salted PBKDF2-HMAC-SHA256 hash is stored,
@@ -20,7 +24,8 @@ public final class AdminAccess {
     public static final int MAX_DIGITS = 12;
 
     private static final String SCHEME = "pbkdf2-sha256";
-    private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
+    private static final String HMAC = "HmacSHA256";
+    private static final long SLICE_NANOS = 25_000_000L;
     private static final int ITERATIONS = 600_000;
     private static final String ITERATIONS_PROPERTY = "ancientseas.pinIterations";
     private static final int MAX_ITERATIONS = 2_000_000;
@@ -161,14 +166,41 @@ public final class AdminAccess {
         return true;
     }
 
+    /**
+     * PBKDF2-HMAC-SHA256 (RFC 8018) for a single 32-byte block, byte for byte what the JDK's
+     * {@code PBKDF2WithHmacSHA256} produces for a UTF-8 password. It is written out so that it can give way to
+     * other threads every few milliseconds: the browser runtime runs all Java threads on one browser thread
+     * and does not preempt a busy one, so an uninterrupted derivation froze the interface for seconds.
+     */
     private static byte[] derive(char[] pin, byte[] salt, int iterations) {
-        PBEKeySpec spec = new PBEKeySpec(pin, salt, iterations, HASH_BYTES * 8);
+        ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(pin));
+        byte[] password = new byte[encoded.remaining()];
+        encoded.get(password);
+        if (encoded.hasArray()) {
+            Arrays.fill(encoded.array(), (byte) 0);
+        }
         try {
-            return SecretKeyFactory.getInstance(ALGORITHM).generateSecret(spec).getEncoded();
+            Mac mac = Mac.getInstance(HMAC);
+            mac.init(new SecretKeySpec(password, HMAC));
+            mac.update(salt);
+            byte[] block = mac.doFinal(new byte[] {0, 0, 0, 1});
+            byte[] result = block.clone();
+            long slice = System.nanoTime();
+            for (int i = 1; i < iterations; i++) {
+                block = mac.doFinal(block);
+                for (int j = 0; j < result.length; j++) {
+                    result[j] ^= block[j];
+                }
+                if (System.nanoTime() - slice > SLICE_NANOS) {
+                    Thread.yield();
+                    slice = System.nanoTime();
+                }
+            }
+            return result;
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("PBKDF2 is not available", e);
+            throw new IllegalStateException("HMAC-SHA256 is not available", e);
         } finally {
-            spec.clearPassword();
+            Arrays.fill(password, (byte) 0);
         }
     }
 }

@@ -36,6 +36,11 @@
       header { align-items: flex-start; flex-direction: column; }
       main { min-height: 620px; }
     }
+    #ocean { position: absolute; pointer-events: none; display: none; }
+    #hud { position: fixed; right: 8px; bottom: 48px; z-index: 50; background: rgba(0,0,0,.8); border: 1px solid #345;
+      border-radius: 8px; padding: 8px 10px; font: 12px ui-monospace, monospace; white-space: pre; min-width: 340px; }
+    #hud b { color: #7fdbff; }
+    #labbar { display: flex; gap: 8px; } #labbar button { padding: 8px 12px; font-size: .8rem; }
   </style>
   <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
 </head>
@@ -44,7 +49,7 @@
     <header>
       <div><h1>ANCIENT SEAS</h1>
       <p class="subtitle">Un océano prehistórico para explorar · Java 17 / Swing</p></div>
-      <button id="start" type="button">Iniciar juego</button>
+      <div id="labbar"><button id="start" type="button">Iniciar juego</button><button id="restart" type="button">Reiniciar worker</button><button id="copy" type="button">Copiar resultados</button><button id="auto" type="button">Prueba automática (60 s)</button></div>
     </header>
     <main aria-label="Área de la aplicación Ancient Seas">
       <div id="game"></div>
@@ -58,41 +63,268 @@
       <p id="status" role="status" aria-live="polite">Listo para iniciar.</p>
       <span>Los guardados se conservan en este navegador · <a href="https://cheerpj.com/" target="_blank" rel="noopener noreferrer">Built with CheerpJ</a></span>
     </footer>
+  <canvas id="ocean"></canvas><div id="hud" hidden>Laboratorio: Web Worker + Swing</div>
   </div>
   <script type="module">
-    const button = document.getElementById('start');
-    const status = document.getElementById('status');
+    const button = document.getElementById('start'), status = document.getElementById('status');
     const placeholder = document.getElementById('placeholder');
-    let started = false;
-
-    // /app/ is the root of the web server (CheerpJ virtual filesystem), so the JAR path must include
-    // the site's sub-path, e.g. /app/validation-of-oop/ancient-seas.jar on GitHub Pages.
-    const jarPath = '/app' + new URL('ancient-seas.jar', location.href).pathname;
-    // /files/ is the writable storage kept by this browser (IndexedDB).
+    const base = new URL('.', location.href).pathname;
+    const jarPath = '/app' + base + 'ancient-seas.jar';
+    // Same folder as the published game: IndexedDB is per origin, so the local lab server never touches the
+    // saves of the published site.
     const dataFolder = '/files/ancient-seas/data';
-
+    const abs = () => performance.timeOrigin + performance.now();
+    let canvas = document.getElementById('ocean'), worker = null, lastView = null, lastPlace = null, pageInbox = [];
+    let ws = {}, rows = [], pageRaf = 0, longTask = 0, started = false, restarts = 0, lastExport = null, lastEnvironment = null;
+    // Build stamp: every exported result names the exact JAR and scripts it measured.
+    const shortHash = async url => { const bytes = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 6)].map(x => x.toString(16).padStart(2, '0')).join(''); };
+    const build = {};
+    let buildReady = null;
+    const stampBuild = () => buildReady ??= Promise.all([['jar', 'ancient-seas.jar'], ['gameWorkerJs', 'game-worker.js'], ['metricsJs', 'metrics.js'], ['page', location.pathname]]
+      .map(async ([k, u]) => { try { build[k] = await shortHash(u); } catch (e) { build[k] = 'n/d'; } }));
+    // Game area size. Without the parameter the game fills the window (natural mode: what a player sees, and the
+    // mode acceptance is measured in). ?logical=ref keeps, at any DPR, the CSS size the natural mode has at DPR
+    // 1.25 on this window, so higher DPRs draw more device pixels, as on a high-resolution monitor; at DPR 1.5 or
+    // 2 it can exceed the window and the page scrolls. ?logical=1100x560 forces a size.
+    const params = new URLSearchParams(location.search);
+    // Lab mode (?lab=1): the measurement panel, the lab buttons and the test hooks. Without it the page is the
+    // plain game, as published.
+    const LAB = params.has('lab');
+    // The game runs in a worker that draws on an OffscreenCanvas. A browser without them runs the whole game on
+    // the page, as the first web edition did: the same JAR, drawn by Java2D in CheerpJ.
+    const WORKER = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+      && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
+    // A worker that keeps failing is not restarted forever: after this many automatic restarts the visitor is told.
+    const MAX_AUTO_RESTARTS = 3;
+    for (const id of ['restart', 'copy', 'auto']) document.getElementById(id).hidden = !LAB;
+    document.getElementById('hud').hidden = !LAB;
+    const logical = (() => {
+      const p = LAB ? params.get('logical') : null; if (!p) return null;
+      const m = /^(\d+)x(\d+)$/.exec(p); if (m) return { w: +m[1], h: +m[2], mode: 'manual' };
+      if (p !== 'ref') return null;
+      const physW = innerWidth * devicePixelRatio, physH = innerHeight * devicePixelRatio;
+      const chrome = document.querySelector('header').offsetHeight + document.querySelector('footer').offsetHeight;
+      return { w: Math.floor(physW / 1.25), h: Math.floor(physH / 1.25) - chrome, mode: 'ref', fromWindowPx: `${Math.round(physW)}x${Math.round(physH)}` };
+    })();
+    if (logical) { const m = document.querySelector('main'); Object.assign(m.style, { flex: 'none', width: logical.w + 'px', height: logical.h + 'px', minHeight: '0', margin: '0 auto' }); }
+    const fits = () => { if (!logical || logical.mode === 'ref') return true; const r = document.querySelector('main').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
+    // Input stamps: each trusted game key press or left click on the ocean is stamped here and attached to the
+    // next command the page sends; the worker reports the first drawn frame that reflects that command.
+    const inputStamps = [], STAMP_MAX_AGE_MS = 300;
+    // Everything that measures the page runs only in lab mode: a player's page does no extra work.
+    if (LAB) {
+      addEventListener('error', e => console.error('LABAPP page error: ' + e.message));
+      addEventListener('unhandledrejection', e => console.error('LABAPP page unhandled rejection: ' + (e.reason && e.reason.stack || e.reason)));
+      try { new PerformanceObserver(l => { for (const e of l.getEntries()) longTask += e.duration; }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
+      (function r() { pageRaf++; requestAnimationFrame(r); })();
+      const gameKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D',' ','p','P']);
+      addEventListener('keydown', e => { if (gameKeys.has(e.key) && !e.repeat) inputStamps.push({ at: abs(), kind: 'key' }); }, true);
+      addEventListener('pointerdown', e => {
+        const r = canvas.getBoundingClientRect();
+        if (e.button === 0 && canvas.style.display === 'block' && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom)
+          inputStamps.push({ at: abs(), kind: 'mouse' });
+      }, true);
+    }
+    function takeStamp() {
+      while (inputStamps.length && abs() - inputStamps[0].at > STAMP_MAX_AGE_MS) inputStamps.shift();
+      return inputStamps.shift();
+    }
+    // Lab test hook: the page's JVM publishes where named Swing components are, so tests click by identifier.
+    let uiComponents = [];
+    const uiBounds = id => [...uiComponents].reverse().find(u => u.id === id) ?? null;
+    const uiFind = id => {
+      const c = [...uiComponents].reverse().find(u => u.id === id); if (!c) return null;
+      const wins = [...document.querySelectorAll('.cjWindow')].filter(el => el.querySelector('.cjTitleBarText')?.textContent === c.title && el.offsetParent !== null);
+      const win = wins.sort((a, b) => (+getComputedStyle(b).zIndex || 0) - (+getComputedStyle(a).zIndex || 0))[0]; if (!win) return null;
+      const r = win.getBoundingClientRect();
+      return { x: r.left + c.x + c.w / 2, y: r.top + c.y + c.h / 2 };
+    };
+    // How the game area is shared between CheerpJ's window frame, Swing's HUD and the ocean, in CSS px.
+    function layout() {
+      const area = document.querySelector('main').getBoundingClientRect(), win = [...document.querySelectorAll('.cjWindow')].find(el => el.offsetParent !== null)?.getBoundingClientRect();
+      const hud = uiBounds('game.hud'), ocean = uiBounds('game.ocean');
+      if (!win || !hud || !ocean) return null;
+      return { gameAreaCss: `${Math.round(area.width)}x${Math.round(area.height)}`, windowCss: `${Math.round(win.width)}x${Math.round(win.height)}`,
+        titleBarAndBorderTopCss: hud.y, hudCss: `${hud.w}x${hud.h}`, oceanCss: `${ocean.w}x${ocean.h}`, oceanOffsetCss: `${ocean.x},${ocean.y}`,
+        belowOceanCss: Math.round(win.height) - ocean.y - ocean.h, oceanShareOfArea: +((ocean.w * ocean.h) / (area.width * area.height)).toFixed(3),
+        overflowsWindow: area.right > innerWidth || area.bottom > innerHeight };
+    }
+    // Environment: the display rate the page sees with the game running, power state and browser.
+    async function environment() {
+      const t0 = performance.now(); let n = 0; await new Promise(r => { (function f() { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(); })(); });
+      const env = { pageRafHz: +(n / ((performance.now() - t0) / 1000)).toFixed(1) };
+      try { const b = await navigator.getBattery(); env.battery = { charging: b.charging, level: b.level }; } catch (e) { env.battery = 'n/d'; }
+      try { env.ua = await navigator.userAgentData?.getHighEntropyValues(['platform', 'platformVersion', 'fullVersionList']); } catch (e) {}
+      env.hardwareConcurrency = navigator.hardwareConcurrency; env.deviceMemoryGb = navigator.deviceMemory ?? null;
+      return env;
+    }
+    let captureWaiter = null, lastMotion = null;
+    const capture = (summaryOnly = false) => new Promise(res => { captureWaiter = res; worker.postMessage({ type: 'export', summaryOnly }); });
+    if (LAB) Object.assign(window, { __uiFind: uiFind, __uiIds: () => uiComponents.map(u => u.id), __uiBounds: uiBounds, __capture: capture });
+    function startWorker() {
+      const off = canvas.transferControlToOffscreen();
+      worker = new Worker('game-worker.js');
+      if (LAB) window.__labWorker = worker;
+      worker.onmessage = e => {
+        if (e.data.type === 'line') pageInbox.push(e.data.line);
+        else if (e.data.type === 'stats') ws = e.data;
+        else if (e.data.type === 'capture' && captureWaiter) { captureWaiter(e.data); captureWaiter = null; }
+      };
+      worker.onerror = e => {
+        console.error('Ancient Seas: the game worker failed:', e.message);
+        if (autoRestarts < MAX_AUTO_RESTARTS) { autoRestarts++; restartWorker('error'); return; }
+        worker.terminate(); worker = null;
+        status.textContent = workerFailure = 'El motor del juego falló varias veces seguidas. Recarga la página para volver a intentarlo.';
+      };
+      worker.postMessage({ type: 'init', canvas: off, dpr: devicePixelRatio, jar: jarPath, lab: LAB }, [off]);
+      // A fresh worker gets the view size and the reduced-motion setting the page already sent to the old one.
+      for (const line of [lastView, lastMotion]) if (line) worker.postMessage({ type: 'line', line });
+    }
+    // Once set, no later progress message hides it.
+    let autoRestarts = 0, workerFailure = null;
+    function restartWorker(reason) {
+      if (worker) worker.terminate();
+      const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh;
+      if (lastPlace) place(...lastPlace);
+      restarts++; if (LAB) console.log('LABAPP worker restarted: ' + reason);
+      startWorker(); pageInbox.push('RESTARTED 0 -');
+    }
+    function place(title, x, y, w, h, visible) {
+      lastPlace = [title, x, y, w, h, visible];
+      const win = [...document.querySelectorAll('.cjWindow')].find(el => el.querySelector('.cjTitleBarText')?.textContent === title);
+      if (win && canvas.parentElement !== win) win.appendChild(canvas);
+      canvas.style.left = x + 'px'; canvas.style.top = y + 'px'; canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+      canvas.style.display = visible ? 'block' : 'none';
+    }
+    let mq = null;
+    function watchDpr() {
+      mq?.removeEventListener('change', watchDpr);
+      mq = matchMedia(`(resolution: ${devicePixelRatio}dppx)`); mq.addEventListener('change', watchDpr);
+      worker?.postMessage({ type: 'dpr', dpr: devicePixelRatio });
+    }
+    if (LAB) setInterval(() => {
+      const row = Object.assign({ t: Math.round(performance.now() / 1000), dpr: devicePixelRatio, pageRafFps: pageRaf,
+        pageLongTaskMs: Math.round(longTask), pageJsHeapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, restarts }, ws);
+      rows.push(row); if (rows.length > 30) rows.shift(); console.log('LABAPP ' + JSON.stringify(row)); pageRaf = 0; longTask = 0;
+      const f = v => v == null ? '—' : (+v).toFixed(1);
+      document.getElementById('hud').innerHTML =
+`<b>Estados nuevos del juego</b> ${ws.newSimStates ?? '…'}/s   <b>dibujados</b> ${ws.framesDrawn ?? '…'}/s
+<b>Grabados por Java</b>   ${ws.framesProduced ?? '…'}/s   <b>rAF pantalla</b> ${ws.displayRaf ?? '…'}/s (repetidos ${ws.repeatedRaf ?? '…'})
+<b>Intervalo dibujo</b>    p50 ${f(ws.frameMsP50)} · p95 ${f(ws.frameMsP95)} · p99 ${f(ws.frameMsP99)} ms
+<b>Grabación Java</b>       ${f(ws.recordMs)} ms     <b>Canvas2D</b> ${f(ws.replayMs)} ms
+<b>Tecla → píxeles</b>     ${f(ws.keyMs)} ms   <b>Clic → píxeles</b> ${f(ws.mouseMs)} ms
+<b>Captura</b>             ${ws.running ? 'grabando (partida en curso)' : 'en espera (fuera de partida)'}
+<b>Hilo de la página</b>    rAF ${row.pageRafFps}/s · tareas largas ${row.pageLongTaskMs} ms/s
+<b>Ticks de simulación</b>  ${f(ws.simTicksPerS)}/s
+<b>Memoria JS página</b>    ${row.pageJsHeapMb ?? 'n/d'} MB (el total del navegador se lee en el Administrador de tareas)
+<b>DPR / lienzo</b>         ${row.dpr} · ${ws.canvas ?? ''}   reinicios ${restarts}
+<b>Escena lógica</b>        ${logical ? `${logical.w}x${logical.h} CSS (${logical.mode})${fits() ? '' : ' · NO CABE: maximiza la ventana'}` : 'natural (ventana completa)'} · océano ${uiBounds('game.ocean') ? uiBounds('game.ocean').w + 'x' + uiBounds('game.ocean').h + ' CSS' : '…'} · ${ws.scene ? `${ws.scene.creatures} criaturas, movimiento reducido ${ws.scene.reducedMotion ? 'SÍ' : 'no'}` : ''}
+<b>Versión</b>              jar ${build.jar ?? '…'} · worker ${build.gameWorkerJs ?? '…'} · métricas ${build.metricsJs ?? '…'}`;
+    }, 1000);
+    document.getElementById('copy').addEventListener('click', async () => {
+      await stampBuild();
+      const capture = await capture();
+      const game = document.querySelector('main').getBoundingClientRect();
+      const text = JSON.stringify({ userAgent: navigator.userAgent, build, dpr: devicePixelRatio,
+        screenPhysical: `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}`,
+        windowPhysical: `${Math.round(innerWidth * devicePixelRatio)}x${Math.round(innerHeight * devicePixelRatio)}`,
+        logical: logical ?? { mode: 'natural' }, gameAreaCss: `${Math.round(game.width)}x${Math.round(game.height)}`, canvasDevicePx: ws.canvas, scene: ws.scene,
+        layout: layout(), environment: lastEnvironment,
+        memoryNote: 'pageJsHeapMb is the page isolate only; the worker JS heap and the browser total are not readable from the page: report the Task Manager figure. Java heap figures are not exported because CheerpJ reports a fixed 1024 MB for Runtime.totalMemory() - freeMemory().',
+        summary: capture.summary, sessions: capture.sessions, lastSeconds: rows }, null, 1);
+      lastExport = text; window.__lastExport = text;
+      try { await navigator.clipboard.writeText(text); alert('Resultados copiados'); } catch (e) { prompt('Copia estos resultados:', text); }
+    });
+    // Comparable runs on any machine: a fixed 60 s pattern of arrow keys and clicks on the ocean, measured
+    // only while the game is running, then the capture is copied.
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const KEYS = [['ArrowUp', 38], ['ArrowRight', 39], ['ArrowDown', 40], ['ArrowLeft', 37]];
+    function key(type, [name, code]) {
+      const target = document.activeElement || document.body;
+      target.dispatchEvent(new KeyboardEvent(type, { key: name, code: name, keyCode: code, which: code, bubbles: true, cancelable: true }));
+    }
+    function clickOcean(fx, fy) {
+      const r = canvas.getBoundingClientRect();
+      clickAt(r.left + r.width * fx, r.top + r.height * fy);
+    }
+    function clickAt(x, y) {
+      const target = document.elementFromPoint(x, y); if (!target) return;
+      const init = { clientX: x, clientY: y, button: 0, buttons: 1, bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'mouse' };
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+        target.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, init) : new MouseEvent(type, init));
+    }
+    document.getElementById('auto').addEventListener('click', async () => {
+      const auto = document.getElementById('auto');
+      if (!ws.running) { alert('Primero pulsa «Jugar» para que haya una partida en curso; luego vuelve a pulsar este botón.'); return; }
+      if (!fits()) { alert('La escena lógica fija no cabe en la ventana: maximiza el navegador y recarga.'); return; }
+      if (ws.scene?.reducedMotion) { alert('El movimiento reducido está activado: desactívalo en Ajustes para medir con todos los efectos.'); return; }
+      auto.disabled = true; auto.textContent = 'Prueba automática: midiendo la pantalla…';
+      lastEnvironment = await environment();
+      worker.postMessage({ type: 'resetCapture' });
+      const spots = [[0.35, 0.4], [0.65, 0.55], [0.5, 0.3], [0.4, 0.65]];
+      const startedAt = performance.now();
+      let i = 0, summary = { runningSeconds: 0 }, idleSince = null, outcome = 'ok';
+      while (summary.runningSeconds < 60) {
+        const again = uiFind('results.playAgain');
+        if (again) { clickAt(again.x, again.y); await sleep(2500); idleSince = null; continue; }
+        if (!ws.running) {
+          idleSince ??= performance.now();
+          if (performance.now() - idleSince > 10000) { outcome = 'la partida dejó de estar en curso'; break; }
+          await sleep(500); continue;
+        }
+        idleSince = null;
+        const k = KEYS[i % 4]; key('keydown', k); await sleep(900); key('keyup', k); await sleep(600);
+        if (i % 3 === 2) clickOcean(...spots[(i / 3 | 0) % 4]);
+        i++; summary = (await capture(true)).summary;
+        if (performance.now() - startedAt > 12000 && summary.stampsResolved === 0) { outcome = 'las entradas sintéticas no llegan al juego'; break; }
+        auto.textContent = `Prueba automática: ${Math.min(60, summary.runningSeconds).toFixed(0)} / 60 s`;
+      }
+      auto.disabled = false; auto.textContent = outcome === 'ok' ? 'Prueba automática (60 s)' : 'Prueba automática: ' + outcome;
+      window.__autoOutcome = outcome;
+      document.getElementById('copy').click();
+    });
+    document.getElementById('restart').addEventListener('click', () => { if (started && worker) restartWorker('manual'); });
+    if (LAB) stampBuild();
+    let cheerpjReady = false;
     button.addEventListener('click', async () => {
       if (started) return;
-      started = true;
-      button.disabled = true;
-      button.textContent = 'Cargando…';
+      started = true; button.disabled = true; button.textContent = 'Cargando…';
       status.textContent = 'Preparando Java 17 y el entorno gráfico…';
       try {
-        await cheerpjInit({
-          version: 17,
-          javaProperties: [
-            // PBKDF2 runs far slower here and the PIN only guards this browser's own data, which anyone
-            // with the browser can read: a local barrier, not server authentication.
-            'ancientseas.pinIterations=1000',
-            // Files written to /files/downloads/ are downloaded to the visitor's computer.
-            'ancientseas.downloadsDir=/files/downloads',
-          ],
-        });
-        cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
-        placeholder.hidden = true;
-        button.textContent = 'En ejecución';
-        status.textContent = 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.';
+        // CheerpJ can be initialised once per page; a retry after a later failure reuses it.
+        if (!cheerpjReady) {
+          if (WORKER) { startWorker(); watchDpr(); }
+          await cheerpjInit({ version: 17,
+            javaProperties: [
+              // PBKDF2 runs far slower here and the PIN only guards this browser's own data, which anyone with
+              // the browser can read: a local barrier, not server authentication.
+              'ancientseas.pinIterations=1000',
+              // Files written to /files/downloads/ are downloaded to the visitor's computer.
+              'ancientseas.downloadsDir=/files/downloads']
+              .concat(WORKER ? ['ancientseas.gameWorker=true'] : [], LAB ? ['ancientseas.testHooks=true'] : []),
+            natives: {
+          Java_co_edu_autonoma_ancientseas_web_BrowserWorkerLink_postLine(lib, line) {
+            const msg = { type: 'line', line };
+            if (line.startsWith('VIEW ')) lastView = line;
+            else if (line.startsWith('MOTION ')) lastMotion = line;
+            else if (LAB && line.startsWith('CMD ')) { const s = takeStamp(); if (s) msg.stamp = s; }
+            worker?.postMessage(msg);
+          },
+          Java_co_edu_autonoma_ancientseas_web_BrowserWorkerLink_pollLine(lib) { return pageInbox.length ? pageInbox.shift() : null; },
+          Java_co_edu_autonoma_ancientseas_web_BrowserOceanCanvas_place(lib, title, x, y, w, h, visible) { place(title, x, y, w, h, visible); },
+          Java_co_edu_autonoma_ancientseas_web_BrowserUiProbe_publish(lib, lines) {
+            uiComponents = lines.split('\n').filter(Boolean).map(l => { const p = l.split('\t'); return { title: p[0], id: p[1], x: +p[2], y: +p[3], w: +p[4], h: +p[5] }; });
+          }
+            } });
+          cheerpjReady = true;
+          cheerpjCreateDisplay(-1, -1, document.getElementById('game'));
+        }
+        placeholder.hidden = true; button.textContent = 'En ejecución';
+        status.textContent = workerFailure ?? (LAB ? 'Ancient Seas (modo laboratorio' + (WORKER ? ': juego en Web Worker).' : ', sin Web Worker).')
+          : 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.');
         const exitCode = await cheerpjRunJar(jarPath, dataFolder);
+        worker?.terminate(); worker = null;
         status.textContent = exitCode === 0
           ? 'Ancient Seas se cerró. Recarga la página para volver a jugar.'
           : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`;

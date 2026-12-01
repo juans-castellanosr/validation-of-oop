@@ -1,0 +1,343 @@
+name: Publicar una versión de Ancient Seas
+
+# A tag such as v1.2.0 builds, tests, packages, launches every package and, only if all of that passes, publishes
+# the GitHub release. A pull request to main or a manual run does every check and keeps the files as workflow
+# artifacts, but never publishes anything.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión para nombrar los archivos (X.Y.Z, sin la «v»)'
+        required: true
+        default: '1.1.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Compilar y probar el JAR
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v5
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Determinar la versión
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          # The project's own version, so a tag can only publish what the build file says it is.
+          project=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
+          case "$GITHUB_EVENT_NAME" in
+            push) version="${GITHUB_REF_NAME#v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="$project" ;;
+          esac
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$version" != "$project" ]; then
+            echo "::error::La etiqueta v$version no coincide con la versión del proyecto ($project) en build.gradle.kts."
+            exit 1
+          fi
+          # jpackage needs a numeric version, and macOS rejects a major version of 0.
+          if ! [[ "$version" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::La versión «$version» debe tener la forma X.Y.Z con X mayor que 0 (por ejemplo 1.2.0)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar, probar y verificar la primera ejecución
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon build deliverables deliverablesTest
+
+      - name: Probar el código JavaScript de la versión web
+        run: node --test web/tests/*.test.mjs
+
+      - name: Verificar y preparar el JAR
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jar_file=$(ls build/libs/ancient-seas-*.jar)
+          unzip -tq "$jar_file"
+          unzip -p "$jar_file" META-INF/MANIFEST.MF | grep -q 'Main-Class: co.edu.autonoma.ancientseas.app.AncientSeasApp'
+          for resource in data/species.csv data/settings.properties data/saves/sample-save.xml; do
+            unzip -l "$jar_file" | grep -q "$resource" || { echo "::error::Falta $resource en el JAR"; exit 1; }
+          done
+          # Every class must be for Java 17 (class file version 61), so the JAR runs on Java 17 and later.
+          newer=$(unzip -Z1 "$jar_file" '*.class' | while read -r class; do
+            major=$(unzip -p "$jar_file" "$class" | od -An -j6 -N2 -tu1 | awk '{print $1 * 256 + $2}')
+            [ "$major" -gt 61 ] && echo "$class ($major)"
+          done || true)
+          if [ -n "$newer" ]; then echo "::error::Clases para un Java posterior al 17:"; echo "$newer"; exit 1; fi
+          mkdir -p dist
+          cp "$jar_file" "dist/ancient-seas-$VERSION.jar"
+          ls -la dist
+
+      - name: Guardar el JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: jar
+          path: dist/
+          if-no-files-found: error
+
+  jar-smoke:
+    name: El JAR arranca con Java 17 (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Obtener los scripts de prueba
+        uses: actions/checkout@v5
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Obtener el JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: input
+
+      - name: Preparar la pantalla virtual (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          command -v xvfb-run > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+
+      - name: Arrancar el JAR
+        run: |
+          launcher=()
+          if [ "$RUNNER_OS" = "Linux" ]; then launcher=(xvfb-run -a); fi
+          .github/scripts/smoke-launch.sh "JAR en $RUNNER_OS ($(uname -m))" \
+            "${launcher[@]}" java -jar "$PWD/input/ancient-seas-$VERSION.jar"
+
+  native:
+    name: Paquete nativo (${{ matrix.label }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+            arch: x86-64
+          - os: ubuntu-latest
+            label: linux-x64
+            arch: x86-64
+          - os: macos-15-intel
+            label: macos-x64
+            arch: x86_64
+          - os: macos-15
+            label: macos-arm64
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Obtener los scripts de prueba
+        uses: actions/checkout@v5
+
+      - name: Preparar Java 17 (incluye jpackage)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Obtener el JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: jar
+          path: input
+
+      - name: Crear la aplicación con su propio Java
+        run: |
+          jpackage --type app-image \
+            --name AncientSeas \
+            --app-version "$VERSION" \
+            --vendor "Universidad Autónoma de Manizales" \
+            --description "Ancient Seas: un océano prehistórico para explorar" \
+            --input input \
+            --main-jar "ancient-seas-$VERSION.jar" \
+            --main-class co.edu.autonoma.ancientseas.app.AncientSeasApp \
+            --dest image
+          mkdir -p dist
+
+      - name: Comprobar la arquitectura del Java incluido
+        env:
+          EXPECTED: ${{ matrix.arch }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) binaries=(image/AncientSeas/AncientSeas.exe image/AncientSeas/runtime/bin/server/jvm.dll) ;;
+            Linux) binaries=(image/AncientSeas/bin/AncientSeas image/AncientSeas/lib/runtime/lib/server/libjvm.so) ;;
+            macOS) binaries=(image/AncientSeas.app/Contents/MacOS/AncientSeas image/AncientSeas.app/Contents/runtime/Contents/Home/lib/server/libjvm.dylib) ;;
+          esac
+          for binary in "${binaries[@]}"; do
+            test -f "$binary" || { echo "::error::No existe $binary"; exit 1; }
+            if [ "$RUNNER_OS" = "macOS" ]; then found=$(lipo -archs "$binary"); else found=$(file -b "$binary"); fi
+            echo "$binary: $found"
+            echo "$found" | grep -q -- "$EXPECTED" || { echo "::error::$binary no es $EXPECTED"; exit 1; }
+          done
+
+      - name: Arrancar la aplicación sin empaquetar
+        run: |
+          case "$RUNNER_OS" in
+            Windows) app=image/AncientSeas/AncientSeas.exe ;;
+            Linux) app=image/AncientSeas/bin/AncientSeas ;;
+            macOS) app=image/AncientSeas.app/Contents/MacOS/AncientSeas ;;
+          esac
+          launcher=()
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            command -v xvfb-run > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+            launcher=(xvfb-run -a)
+          fi
+          .github/scripts/smoke-launch.sh "Aplicación de ${{ matrix.label }}" "${launcher[@]}" "$PWD/$app"
+
+      - name: Empaquetar y probar en Windows
+        if: runner.os == 'Windows'
+        run: |
+          zip="dist/AncientSeas-$VERSION-${{ matrix.label }}.zip"
+          (cd image && 7z a "../$zip" AncientSeas > /dev/null)
+          7z t "$zip" > /dev/null
+          rm -rf "$RUNNER_TEMP/unzipped" && mkdir -p "$RUNNER_TEMP/unzipped"
+          7z x "$zip" -o"$RUNNER_TEMP/unzipped" > /dev/null
+          .github/scripts/smoke-launch.sh "Aplicación extraída del .zip" "$RUNNER_TEMP/unzipped/AncientSeas/AncientSeas.exe"
+
+      - name: Empaquetar y probar en Linux
+        if: runner.os == 'Linux'
+        run: |
+          tarball="dist/AncientSeas-$VERSION-${{ matrix.label }}.tar.gz"
+          tar -czf "$tarball" -C image AncientSeas
+          gzip -t "$tarball"
+          rm -rf "$RUNNER_TEMP/untarred" && mkdir -p "$RUNNER_TEMP/untarred"
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/untarred"
+          test -x "$RUNNER_TEMP/untarred/AncientSeas/bin/AncientSeas" || { echo "::error::El lanzador del .tar.gz no es ejecutable"; exit 1; }
+          .github/scripts/smoke-launch.sh "Aplicación extraída del .tar.gz" xvfb-run -a "$RUNNER_TEMP/untarred/AncientSeas/bin/AncientSeas"
+          jpackage --type deb \
+            --name AncientSeas \
+            --linux-package-name ancient-seas \
+            --linux-app-category games \
+            --linux-shortcut \
+            --app-version "$VERSION" \
+            --vendor "Universidad Autónoma de Manizales" \
+            --description "Ancient Seas: un océano prehistórico para explorar" \
+            --input input \
+            --main-jar "ancient-seas-$VERSION.jar" \
+            --main-class co.edu.autonoma.ancientseas.app.AncientSeasApp \
+            --resource-dir packaging/linux \
+            --dest deb-out
+          # jpackage's own file name differs between JDK builds, so take the only package it wrote.
+          built=(deb-out/*.deb)
+          [ "${#built[@]}" -eq 1 ] && [ -f "${built[0]}" ] || { echo "::error::jpackage no produjo exactamente un .deb: ${built[*]}"; exit 1; }
+          deb="dist/AncientSeas-$VERSION-${{ matrix.label }}.deb"
+          mv "${built[0]}" "$deb"
+          dpkg-deb --info "$deb" > /dev/null
+          dpkg-deb -c "$deb" | grep -E '^-rwxr-xr-x .* \./opt/ancient-seas/bin/AncientSeas$' \
+            || { echo "::error::El lanzador del .deb no tiene permiso de ejecución"; exit 1; }
+          sudo apt-get install -y -q "$PWD/$deb"
+          .github/scripts/smoke-launch.sh "Aplicación instalada desde el .deb" xvfb-run -a /opt/ancient-seas/bin/AncientSeas
+          sudo apt-get remove -y -q ancient-seas
+
+      - name: Empaquetar y probar en macOS (sin firma de desarrollador)
+        if: runner.os == 'macOS'
+        run: |
+          # Apple Silicon refuses code with no signature at all; an ad-hoc signature lets it start. Without an
+          # Apple Developer ID and notarization, Gatekeeper still rejects it; that rejection is recorded, not hidden.
+          codesign --force --deep --sign - image/AncientSeas.app
+          codesign --verify --deep --strict --verbose=2 image/AncientSeas.app
+          dmg="dist/AncientSeas-$VERSION-${{ matrix.label }}.dmg"
+          hdiutil create -volname "Ancient Seas" -srcfolder image/AncientSeas.app -ov -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          mount=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F'\t' '/\/Volumes\// {print $NF}')
+          test -x "$mount/AncientSeas.app/Contents/MacOS/AncientSeas" || { echo "::error::El lanzador del .dmg no es ejecutable"; exit 1; }
+          .github/scripts/smoke-launch.sh "Aplicación abierta desde el .dmg" "$mount/AncientSeas.app/Contents/MacOS/AncientSeas"
+          gatekeeper=$(spctl --assess --type execute --verbose=4 "$mount/AncientSeas.app" 2>&1 || true)
+          hdiutil detach "$mount"
+          {
+            echo "### Gatekeeper (${{ matrix.label }})"
+            echo
+            echo "Resultado esperado sin Developer ID ni notarización: rechazo."
+            echo
+            echo '```'
+            echo "$gatekeeper"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$gatekeeper"
+
+      - name: Guardar el paquete
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.label }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publicar la versión
+    # Only a v* tag publishes, and only after the JAR and every native package passed their checks.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, jar-smoke, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Obtener las notas de la versión
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: docs/notas-de-version
+
+      - name: Reunir los archivos
+        uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Calcular las sumas de verificación
+        run: |
+          cd files
+          test "$(ls | wc -l)" -eq 6 || { echo "::error::Se esperaban 6 archivos y hay $(ls | wc -l)"; ls -la; exit 1; }
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Crear la versión en GitHub
+        run: |
+          notes="docs/notas-de-version/v$VERSION.md"
+          test -s "$notes" || { echo "::error::Faltan las notas de la versión en $notes"; exit 1; }
+          gh release create "v$VERSION" files/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Ancient Seas $VERSION" \
+            --notes-file "$notes" \
+            --verify-tag

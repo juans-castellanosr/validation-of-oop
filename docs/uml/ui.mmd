@@ -6,6 +6,39 @@ config:
     htmlLabels: false
 ---
 classDiagram
+  class AnimationClock {
+    ~MAX_STEP_SECONDS : double$
+    -nanoTime : LongSupplier
+    -last : long
+    ~AnimationClock()
+    ~AnimationClock(nanoTime : LongSupplier)
+    ~reset() void
+    ~tick() double
+  }
+  class BusyTask {
+    -BusyTask()
+    ~run(owner : Window, title : String, message : String, failureType : Class~E~, work : BusyTask.Work~T,E~)$ T
+  }
+  class BusyTask_Work["BusyTask.Work"] {
+    <<interface>>
+    ~run()* T «abstract»
+  }
+  class HaloSprites {
+    -SOLID_FRACTION : float$
+    -PIXEL_BUDGET : long$
+    -sprites : Map~HaloSprites.Key,BufferedImage~
+    -cachedPixels : long
+    ~paint(g : Graphics2D, radius : double, color : Color) void
+    -paintDirect(g : Graphics2D, radius : double, color : Color)$ void
+    -rasterize(target : Graphics2D, key : HaloSprites.Key, color : Color)$ BufferedImage
+    -sprite(target : Graphics2D, key : HaloSprites.Key, color : Color) BufferedImage
+  }
+  class HaloSprites_Key["HaloSprites.Key"] {
+    <<record>>
+    -argb : int
+    -radiusX : int
+    -radiusY : int
+  }
   class BodyKit {
     -HURT : Color$
     -BodyKit()
@@ -176,7 +209,7 @@ classDiagram
     -generation : int
     -message : String
     -messageAge : double
-    -lastFrameNanos : long
+    -clock : AnimationClock
     -animationTime : double
     ~GameScreen(actions : GameScreenActions)
     -advanceMessages(dt : double) void
@@ -317,13 +350,16 @@ classDiagram
     +speciesInfoRequested(speciesId : String) void
   }
   class MenuScreen {
+    -FRAME_MILLIS : int$
     -renderer : OceanRenderer
     -animation : Timer
     -first : JButton
     -card : JPanel
     -intro : JPanel
     -actions : JPanel
+    -clock : AnimationClock
     -time : double
+    -frameStep : double
     ~MenuScreen(buttons : JButton[])
     -arrange(panel : JPanel, intro : JPanel, actions : JPanel, stacked : boolean)$ void
     -centered(c : JComponent)$ JComponent
@@ -385,14 +421,17 @@ classDiagram
     -FOOD_GLOW_OUTER : Color$
     -FOOD_GLOW_INNER : Color$
     -FOOD_CORE : Color$
+    -PLAYER_HALO : Color$
+    -CREATURE_HALO : Color$
     -scenery : OceanScenery
+    -halos : HaloSprites
     -looks : Map~Long,OceanRenderer.Look~
     -reducedMotion : boolean
     -frame : long
     -forgetUnseen() void
     -look(view : EntityView, dt : double) OceanRenderer.Look
     ~paint(g : Graphics2D, width : int, height : int, snapshot : GameSnapshot, time : double, dt : double, effects : FeedbackEffects) void
-    -paintCreature(g : Graphics2D, view : EntityView, look : OceanRenderer.Look, time : double, hurt : double)$ void
+    -paintCreature(g : Graphics2D, view : EntityView, look : OceanRenderer.Look, time : double, hurt : double) void
     -paintFood(g : Graphics2D, food : List~Vector2~, time : double)$ void
     -paintPassingAnimals(g : Graphics2D, time : double)$ void
     -paintPauseVeil(g : Graphics2D, width : int, height : int)$ void
@@ -453,6 +492,7 @@ classDiagram
     -outcome : GameStatus
     -stage : GrowthStage
     -timer : Timer
+    -clock : AnimationClock
     -time : double
     ~Banner(outcome : GameStatus, stage : GrowthStage, reducedMotion : boolean)
     #paintComponent(graphics : Graphics) void
@@ -634,6 +674,14 @@ classDiagram
   MuseumServices ..> SpeciesCatalog
   MuseumServices ..> Leaderboard
   OceanRenderer --> OceanScenery : scenery
+  OceanRenderer --> HaloSprites : halos
+  HaloSprites --> "*" HaloSprites_Key : sprites
+  GameScreen --> AnimationClock : clock
+  MenuScreen --> AnimationClock : clock
+  ResultsDialog_Banner --> AnimationClock : clock
+  BusyTask ..> BusyTask_Work
+  MainWindow ..> BusyTask
+  CatalogAdminDialog ..> BusyTask
   OceanRenderer --> "*" OceanRenderer_Look : looks
   OceanRenderer ..> FeedbackEffects
   ResultsDialog --> ResultsDialog_Choice : choice

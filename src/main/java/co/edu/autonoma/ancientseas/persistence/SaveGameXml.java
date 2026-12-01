@@ -12,6 +12,7 @@ import co.edu.autonoma.ancientseas.model.FoodState;
 import co.edu.autonoma.ancientseas.model.Vector2;
 import co.edu.autonoma.ancientseas.simulation.EventState;
 import co.edu.autonoma.ancientseas.simulation.EventType;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -47,6 +48,18 @@ public final class SaveGameXml {
      * @throws IllegalArgumentException if the state holds a non-finite number, which could never be read back
      */
     public void write(GameMemento memento, Path file) throws IOException {
+        AtomicFile.write(file, toBytes(memento));
+    }
+
+    /**
+     * Encodes a memento as the XML of a save file, without touching any file.
+     *
+     * @param memento the game state
+     * @return the UTF-8 XML
+     * @throws IOException              if the XML cannot be produced
+     * @throws IllegalArgumentException if the state holds a non-finite number, which could never be read back
+     */
+    public byte[] toBytes(GameMemento memento) throws IOException {
         Document document = XmlDocuments.create();
         Element root = document.createElement(ROOT);
         root.setAttribute("formatVersion", Integer.toString(FORMAT_VERSION));
@@ -87,7 +100,7 @@ public final class SaveGameXml {
             element.setAttribute("max", Integer.toString(cap));
         });
 
-        AtomicFile.write(file, XmlDocuments.toBytes(document));
+        return XmlDocuments.toBytes(document);
     }
 
     /**
@@ -99,11 +112,30 @@ public final class SaveGameXml {
      * @throws IncompatibleSaveException if the file is XML of another kind or of another format version
      */
     public GameMemento read(Path file) throws CorruptSaveException, IncompatibleSaveException {
+        byte[] xml;
+        try {
+            xml = Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new CorruptSaveException("Cannot parse save file " + file, e);
+        }
+        return fromBytes(xml, file.toString());
+    }
+
+    /**
+     * Decodes the XML of a save file.
+     *
+     * @param xml    the UTF-8 XML
+     * @param source where the XML came from, for error messages
+     * @return the stored game state
+     * @throws CorruptSaveException      if the XML is unreadable, truncated or has missing or invalid data
+     * @throws IncompatibleSaveException if it is XML of another kind or of another format version
+     */
+    public GameMemento fromBytes(byte[] xml, String source) throws CorruptSaveException, IncompatibleSaveException {
         Document document;
-        try (InputStream in = Files.newInputStream(file)) {
+        try (InputStream in = new ByteArrayInputStream(xml)) {
             document = XmlDocuments.parse(in);
         } catch (IOException | SAXException e) {
-            throw new CorruptSaveException("Cannot parse save file " + file, e);
+            throw new CorruptSaveException("Cannot parse save file " + source, e);
         }
         Element rootElement = document.getDocumentElement();
         if (!ROOT.equals(rootElement.getTagName())) {

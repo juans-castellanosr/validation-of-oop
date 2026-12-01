@@ -3,6 +3,7 @@ package co.edu.autonoma.ancientseas.app;
 import co.edu.autonoma.ancientseas.persistence.ApplicationLog;
 import co.edu.autonoma.ancientseas.persistence.DataDirectory;
 import co.edu.autonoma.ancientseas.ui.MainWindow;
+import co.edu.autonoma.ancientseas.ui.UiProbe;
 import co.edu.autonoma.ancientseas.ui.UiScale;
 import java.awt.AWTError;
 import java.awt.GraphicsEnvironment;
@@ -68,7 +69,9 @@ public final class AncientSeasApp {
                 useCrossPlatformLook();
                 try {
                     UiScale.apply(services.settings().interfaceSize().scale());
-                    new MainWindow(services).open();
+                    (Boolean.getBoolean("ancientseas.gameWorker") ? MainWindow.withGameWorker(services)
+                            : new MainWindow(services)).open();
+                    UiProbe.startIfEnabled();
                 } catch (RuntimeException e) {
                     LOG.log(Level.SEVERE, "The main window could not be created", e);
                     JOptionPane.showMessageDialog(null, "Ancient Seas no pudo abrirse. Avisa al personal del "

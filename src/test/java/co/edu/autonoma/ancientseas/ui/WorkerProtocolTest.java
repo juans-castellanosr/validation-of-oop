@@ -1,0 +1,293 @@
+package co.edu.autonoma.ancientseas.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import co.edu.autonoma.ancientseas.TestSpecies;
+import co.edu.autonoma.ancientseas.game.GameCommand;
+import co.edu.autonoma.ancientseas.game.GameListener;
+import co.edu.autonoma.ancientseas.game.GameMemento;
+import co.edu.autonoma.ancientseas.game.GameSession;
+import co.edu.autonoma.ancientseas.game.GameSettings;
+import co.edu.autonoma.ancientseas.game.GameSnapshot;
+import co.edu.autonoma.ancientseas.game.GameStatus;
+import co.edu.autonoma.ancientseas.game.ScoreEntry;
+import co.edu.autonoma.ancientseas.persistence.SpeciesCsv;
+import co.edu.autonoma.ancientseas.web.RemoteGameControl;
+import co.edu.autonoma.ancientseas.web.WireCodec;
+import co.edu.autonoma.ancientseas.web.WorkerCanvas;
+import co.edu.autonoma.ancientseas.web.WorkerChannel;
+import co.edu.autonoma.ancientseas.web.WorkerLink;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Test;
+
+/** Runs the page side and the worker side of the protocol against each other in one JVM. */
+class WorkerProtocolTest {
+
+    private static class Pipe {
+        final BlockingQueue<String> toWorker = new LinkedBlockingQueue<>();
+        final BlockingQueue<String> toPage = new LinkedBlockingQueue<>();
+
+        WorkerLink page() {
+            return new WorkerLink() {
+                @Override
+                public void post(String line) {
+                    toWorker.add(line);
+                }
+
+                @Override
+                public String poll() {
+                    return toPage.poll();
+                }
+            };
+        }
+
+        WorkerLink worker() {
+            return new WorkerLink() {
+                @Override
+                public void post(String line) {
+                    toPage.add(line);
+                }
+
+                @Override
+                public String poll() {
+                    return toWorker.poll();
+                }
+            };
+        }
+    }
+
+    private final CompletableFuture<GameSnapshot> finished = new CompletableFuture<>();
+    private final List<Thread> workers = new ArrayList<>();
+    private final GameListener listener = new GameListener() {
+        @Override
+        public void onFrame(GameSnapshot snapshot) {
+        }
+
+        @Override
+        public void onMessage(String message) {
+        }
+
+        @Override
+        public void onFinished(GameSnapshot finalSnapshot) {
+            finished.complete(finalSnapshot);
+        }
+
+        @Override
+        public void onFailure(Throwable error) {
+            finished.completeExceptionally(error);
+        }
+    };
+
+    private RemoteGameControl startGame(Pipe pipe) throws Exception {
+        Thread worker = new Thread(() -> {
+            try {
+                new WorkerGameHost(pipe.worker(), new QuietCanvas()).run();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "test-worker");
+        worker.setDaemon(true);
+        worker.start();
+        workers.add(worker);
+        GameSession session = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(9));
+        RemoteGameControl game = new RemoteGameControl(new WorkerChannel(pipe.page()),
+                "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog()), session, listener);
+        game.send(new GameCommand.StartIfReady());
+        return game;
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void stopWorkers() {
+        workers.forEach(Thread::interrupt);
+    }
+
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("condition not reached in time");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    @Test
+    void aNewGameRunsInTheWorkerAndThePageSeesItsSnapshots() throws Exception {
+        RemoteGameControl game = startGame(new Pipe());
+
+        await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > 0.5);
+        game.shutdown();
+    }
+
+    @Test
+    void pauseResumeAndSaveWorkThroughTheWorker() throws Exception {
+        RemoteGameControl game = startGame(new Pipe());
+        await(() -> game.latest().status() == GameStatus.RUNNING);
+
+        assertTrue(game.pauseIfRunning().get(5, TimeUnit.SECONDS));
+        await(() -> game.latest().status() == GameStatus.PAUSED);
+        assertFalse(game.pauseIfRunning().get(5, TimeUnit.SECONDS), "a second request must not claim the pause");
+        double pausedAt = game.latest().elapsedSeconds();
+        Optional<GameMemento> memento = game.memento().get(5, TimeUnit.SECONDS);
+        assertTrue(memento.isPresent());
+        assertEquals(pausedAt, memento.get().elapsedSeconds(), 1e-9);
+        GameSession.restore(memento.get(), TestSpecies.catalog());
+
+        game.send(new GameCommand.ResumeIfPaused());
+        await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > pausedAt);
+        game.shutdown();
+    }
+
+    @Test
+    void endingTheGameReportsTheFinalSnapshotAndTheScore() throws Exception {
+        RemoteGameControl game = startGame(new Pipe());
+        await(() -> game.latest().status() == GameStatus.RUNNING);
+
+        game.send(new GameCommand.End());
+        GameSnapshot last = finished.get(10, TimeUnit.SECONDS);
+        Optional<ScoreEntry> score = game.result("Prueba", LocalDateTime.of(2026, 11, 30, 12, 0)).get(5, TimeUnit.SECONDS);
+
+        assertTrue(last.status().isFinal());
+        assertTrue(score.isPresent());
+        assertEquals("Prueba", score.get().playerName());
+        assertEquals(last.score(), score.get().score());
+        assertTrue(game.memento().get(5, TimeUnit.SECONDS).isEmpty(), "a finished game has nothing to save");
+    }
+
+    @Test
+    void aRestartedWorkerContinuesFromTheLastCheckpoint() throws Exception {
+        Pipe pipe = new Pipe();
+        RemoteGameControl game = startGame(pipe);
+        await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > 1);
+        double checkpointAt = game.memento().get(5, TimeUnit.SECONDS).orElseThrow().elapsedSeconds();
+
+        pipe.toPage.add("RESTARTED 0 -");
+
+        await(() -> game.restarts() == 1 && game.latest().status() == GameStatus.PAUSED
+                && Math.abs(game.latest().elapsedSeconds() - checkpointAt) < 1e-9);
+        game.send(new GameCommand.ResumeIfPaused());
+        await(() -> game.latest().elapsedSeconds() > checkpointAt + 0.2);
+        game.shutdown();
+    }
+
+    @Test
+    void aRestartedWorkerKeepsTheProgressOfANewGameThatWasNeverSaved() throws Exception {
+        Pipe pipe = new Pipe();
+        RemoteGameControl game = startGame(pipe);
+        // Longer than the checkpoint period, with no save or other request for a memento from this side.
+        await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > 6.5);
+
+        pipe.toPage.add("RESTARTED 0 -");
+
+        await(() -> game.restarts() == 1 && game.latest().status() == GameStatus.PAUSED
+                && game.latest().elapsedSeconds() > 4);
+        game.shutdown();
+    }
+
+    @Test
+    void thePageOnlyEverShowsStatesTheWorkerPublishedInOrderAndEndsOnTheWorkersFinalState() throws Exception {
+        List<String> published = Collections.synchronizedList(new ArrayList<>());
+        Pipe pipe = new Pipe() {
+            @Override
+            WorkerLink worker() {
+                WorkerLink link = super.worker();
+                return new WorkerLink() {
+                    @Override
+                    public void post(String line) {
+                        if (line.startsWith("SNAP ") || line.startsWith("FINISHED ")) {
+                            published.add(line);
+                        }
+                        link.post(line);
+                    }
+
+                    @Override
+                    public String poll() {
+                        return link.poll();
+                    }
+                };
+            }
+        };
+        RemoteGameControl game = startGame(pipe);
+        List<GameSnapshot> seen = new ArrayList<>();
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < until) {
+            seen.add(game.latest());
+            Thread.sleep(3);
+        }
+        game.send(new GameCommand.TogglePause());
+        await(() -> game.latest().status() == GameStatus.PAUSED);
+        seen.add(game.latest());
+        game.send(new GameCommand.End());
+        GameSnapshot last = finished.get(10, TimeUnit.SECONDS);
+        seen.add(game.latest());
+
+        List<GameSnapshot> workerStates;
+        synchronized (published) {
+            workerStates = published.stream().map(line -> new String(Base64.getDecoder()
+                    .decode(line.split(" ", 3)[2]), StandardCharsets.UTF_8))
+                    .map(WireCodec::parseSnapshot).toList();
+        }
+        int first = 0;
+        while (first < seen.size() && !workerStates.contains(seen.get(first))) {
+            GameSnapshot waiting = seen.get(first++);
+            assertEquals(GameStatus.READY, waiting.status());
+            assertTrue(waiting.creatures().isEmpty() && waiting.food().isEmpty(),
+                    "before the worker's first state the page must not show a world of its own");
+        }
+        List<GameSnapshot> shown = seen.subList(first, seen.size());
+        assertTrue(shown.size() > 10, "the page received the worker's states");
+        for (GameSnapshot snapshot : shown) {
+            assertTrue(workerStates.contains(snapshot), "the page showed a state the worker never published");
+        }
+        for (int k = 1; k < shown.size(); k++) {
+            assertTrue(shown.get(k).elapsedSeconds() >= shown.get(k - 1).elapsedSeconds(),
+                    "the page went back to an older state");
+        }
+        assertEquals(workerStates.get(workerStates.size() - 1), last);
+        assertEquals(last, game.latest());
+    }
+
+    /** A canvas that never asks for frames; the protocol tests only exercise the game and its messages. */
+    private static final class QuietCanvas implements WorkerCanvas {
+        @Override
+        public double pixelRatio() {
+            return 1;
+        }
+
+        @Override
+        public boolean frameWanted() {
+            return false;
+        }
+
+        @Override
+        public void commitFrame(double[] commands, int length, String strings, double recordMs, double simSeconds,
+                int status, String appliedSeqs) {
+        }
+
+        @Override
+        public void upload(int id, int[] argb, int width, int height) {
+        }
+
+        @Override
+        public void release(int id) {
+        }
+
+        @Override
+        public void reportScene(String json) {
+        }
+    }
+}

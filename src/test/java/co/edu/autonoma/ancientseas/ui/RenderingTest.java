@@ -37,7 +37,7 @@ class RenderingTest {
     void aFullGameFrameRendersWithEffectsAndPause() {
         GameSession game = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(3));
         game.start();
-        OceanRenderer renderer = new OceanRenderer();
+        OceanRenderer renderer = new OceanRenderer(false);
         FeedbackEffects effects = new FeedbackEffects();
         BufferedImage image = new BufferedImage(800, 450, BufferedImage.TYPE_INT_RGB);
         for (int i = 0; i < 30; i++) {
@@ -61,7 +61,7 @@ class RenderingTest {
         GameMemento before = game.toMemento();
         BufferedImage image = new BufferedImage(640, 360, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
-        new OceanRenderer().paint(g, 640, 360, game.snapshot(), 0.5, 1.0 / 60, new FeedbackEffects());
+        new OceanRenderer(false).paint(g, 640, 360, game.snapshot(), 0.5, 1.0 / 60, new FeedbackEffects());
         g.dispose();
         assertEquals(before, game.toMemento());
     }
@@ -69,7 +69,7 @@ class RenderingTest {
     @Test
     void menuOceanRendersWithAndWithoutReducedMotion() {
         for (boolean reduced : new boolean[] {false, true}) {
-            OceanRenderer renderer = new OceanRenderer();
+            OceanRenderer renderer = new OceanRenderer(false);
             renderer.setReducedMotion(reduced);
             BufferedImage image = new BufferedImage(640, 360, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = image.createGraphics();

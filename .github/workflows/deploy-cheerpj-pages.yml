@@ -43,6 +43,8 @@ jobs:
           unzip -l "$jar_file" | grep -q 'data/species.csv'
           mkdir -p _site
           cp web/index.html _site/index.html
+          # The game runs in a Web Worker: its script, the canvas replay and the metrics are served next to the page.
+          cp web/game-worker.js web/replay.js web/metrics.js _site/
           cp "$jar_file" _site/ancient-seas.jar
           touch _site/.nojekyll
           ls -la _site

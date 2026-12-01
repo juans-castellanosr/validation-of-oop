@@ -132,7 +132,7 @@ final class FileMuseumServices implements MuseumServices {
     }
 
     @Override
-    public boolean verifyAdminPin(char[] pin) {
+    public synchronized boolean verifyAdminPin(char[] pin) {
         boolean allowed = admin.verify(pin);
         if (allowed && admin.needsRehash()) {
             try {
@@ -146,7 +146,7 @@ final class FileMuseumServices implements MuseumServices {
     }
 
     @Override
-    public void changeAdminPin(char[] pin) throws IOException {
+    public synchronized void changeAdminPin(char[] pin) throws IOException {
         AdminAccess updated = AdminAccess.fromPin(pin);
         adminStore.save(updated, data.adminFile());
         this.admin = updated;

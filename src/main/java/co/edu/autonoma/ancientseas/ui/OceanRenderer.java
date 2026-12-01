@@ -11,7 +11,6 @@ import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.MultipleGradientPaint;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
@@ -30,6 +29,8 @@ final class OceanRenderer {
     private static final Color FOOD_GLOW_OUTER = new Color(220, 255, 200, 40);
     private static final Color FOOD_GLOW_INNER = new Color(220, 255, 200, 70);
     private static final Color FOOD_CORE = new Color(235, 255, 220, 240);
+    private static final Color PLAYER_HALO = new Color(255, 214, 90, 150);
+    private static final Color CREATURE_HALO = new Color(200, 235, 255, 36);
 
     private static final class Look {
         private double facing = 1;
@@ -39,6 +40,18 @@ final class OceanRenderer {
     }
 
     private final OceanScenery scenery = new OceanScenery();
+    private final HaloSprites halos = new HaloSprites();
+    private final boolean canvasTarget;
+
+    /**
+     * Creates a renderer.
+     *
+     * @param canvasTarget whether frames go to a canvas that draws gradients natively (the browser worker),
+     *                     where glows are recorded as gradients instead of cached Java2D sprites
+     */
+    OceanRenderer(boolean canvasTarget) {
+        this.canvasTarget = canvasTarget;
+    }
     private final Map<Long, Look> looks = new HashMap<>();
     private boolean reducedMotion;
     private long frame;
@@ -132,15 +145,16 @@ final class OceanRenderer {
         }
     }
 
-    private static void paintCreature(Graphics2D g, EntityView view, Look look, double time, double hurt) {
+    private void paintCreature(Graphics2D g, EntityView view, Look look, double time, double hurt) {
         AffineTransform saved = g.getTransform();
         g.translate(view.x(), view.y());
         double r = view.radius();
-        Color halo = view.player() ? new Color(255, 214, 90, 150) : new Color(200, 235, 255, 36);
-        g.setPaint(new RadialGradientPaint(new Point2D.Double(0, 0), (float) (r * 1.7), new float[] {0.35f, 1f},
-                new Color[] {halo, new Color(halo.getRed(), halo.getGreen(), halo.getBlue(), 0)},
-                MultipleGradientPaint.CycleMethod.NO_CYCLE));
-        g.fill(new Ellipse2D.Double(-r * 1.7, -r * 1.7, r * 3.4, r * 3.4));
+        Color halo = view.player() ? PLAYER_HALO : CREATURE_HALO;
+        if (canvasTarget) {
+            HaloSprites.paintGradient(g, r * 1.7, halo);
+        } else {
+            halos.paint(g, r * 1.7, halo);
+        }
         if (view.player()) {
             paintPlayerRing(g, r, view.recovering());
         }

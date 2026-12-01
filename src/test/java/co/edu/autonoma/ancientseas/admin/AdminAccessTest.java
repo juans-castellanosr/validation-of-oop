@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Base64;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 import org.junit.jupiter.api.Test;
 
 class AdminAccessTest {
@@ -101,6 +103,41 @@ class AdminAccessTest {
 
         assertTrue(restored.verify(AdminAccess.DEFAULT_PIN.toCharArray()));
         assertFalse(restored.verify("4321".toCharArray()));
+    }
+
+    @Test
+    void hashesStoredWithTheJdkPbkdf2StillVerify() throws Exception {
+        byte[] salt = new byte[16];
+        for (int i = 0; i < salt.length; i++) {
+            salt[i] = (byte) (i * 37 + 11);
+        }
+        for (String pin : new String[] {"1234", "5678", "000000000000", "48151623"}) {
+            for (int iterations : new int[] {1, 2, 1000, 120_000}) {
+                byte[] jdk = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                        .generateSecret(new PBEKeySpec(pin.toCharArray(), salt, iterations, 256)).getEncoded();
+                Base64.Encoder base64 = Base64.getEncoder();
+                AdminAccess stored = AdminAccess.parse("pbkdf2-sha256$" + iterations + "$"
+                        + base64.encodeToString(salt) + "$" + base64.encodeToString(jdk));
+
+                assertTrue(stored.verify(pin.toCharArray()), pin + " at " + iterations);
+                assertFalse(stored.verify("9999".toCharArray()), pin + " at " + iterations);
+            }
+        }
+    }
+
+    @Test
+    void desktopCostHashesFromTheJdkPbkdf2StillVerify() throws Exception {
+        byte[] salt = Base64.getDecoder().decode("k38W8bNYykDzE2TJ10H/+g==");
+        for (String pin : new String[] {"1234", "905172"}) {
+            byte[] jdk = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(new PBEKeySpec(pin.toCharArray(), salt, 600_000, 256)).getEncoded();
+            Base64.Encoder base64 = Base64.getEncoder();
+            AdminAccess stored = AdminAccess.parse("pbkdf2-sha256$600000$" + base64.encodeToString(salt) + "$"
+                    + base64.encodeToString(jdk));
+
+            assertTrue(stored.verify(pin.toCharArray()), pin);
+            assertFalse(stored.verify("12345".toCharArray()), pin);
+        }
     }
 
     @Test

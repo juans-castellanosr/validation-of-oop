@@ -62,11 +62,22 @@ public final class SpeciesCsv {
      * @throws CatalogFormatException if the file cannot be read, is empty or lacks required columns
      */
     public LoadResult<SpeciesCatalog> read(Path file) throws CatalogFormatException {
-        String text = readText(file);
+        return parse(readText(file), file.toString());
+    }
+
+    /**
+     * Reads a catalog from CSV text, with the same rules as {@link #read(Path)}.
+     *
+     * @param text   the CSV text, without a byte order mark
+     * @param source where the text came from, for error messages
+     * @return the catalog of valid rows and one Spanish problem per row or column that was left out
+     * @throws CatalogFormatException if the text is empty or lacks required columns
+     */
+    public LoadResult<SpeciesCatalog> parse(String text, String source) throws CatalogFormatException {
         char delimiter = detectDelimiter(text);
         List<CsvRecord> records = parseRecords(text, delimiter);
         if (records.isEmpty()) {
-            throw new CatalogFormatException("Catalog file is empty: " + file,
+            throw new CatalogFormatException("Catalog file is empty: " + source,
                     "El archivo del catálogo está vacío. Debe tener al menos la fila de encabezados.");
         }
         List<String> problems = new ArrayList<>();
@@ -99,11 +110,21 @@ public final class SpeciesCsv {
      * @throws IOException if the file cannot be written
      */
     public void write(SpeciesCatalog catalog, Path file) throws IOException {
+        AtomicFile.write(file, toText(catalog).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Writes the catalog in canonical CSV form, without touching any file.
+     *
+     * @param catalog the species to write
+     * @return the CSV text
+     */
+    public String toText(SpeciesCatalog catalog) {
         StringBuilder text = new StringBuilder(CsvWriter.line(COLUMNS));
         for (Species species : catalog.all()) {
             text.append(CsvWriter.line(toFields(species)));
         }
-        AtomicFile.write(file, text.toString().getBytes(StandardCharsets.UTF_8));
+        return text.toString();
     }
 
     private static String readText(Path file) throws CatalogFormatException {
