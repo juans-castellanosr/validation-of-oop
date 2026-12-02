@@ -57,6 +57,18 @@ class XmlExporterTest {
     }
 
     @Test
+    void tabsAndLineBreaksInANameReadBackExactly() throws Exception {
+        ScoreEntry spaced = new ScoreEntry("Ana\tMaría\nRuiz\rLópez", 42, GrowthStage.ADULT, GameStatus.WON, 61.5,
+                Difficulty.NORMAL, LocalDateTime.of(2026, 11, 21, 9, 0));
+        Path file = dir.resolve("scores.xml");
+
+        exporter.exportScores(List.of(spaced), file);
+
+        Element entry = (Element) parse(file).getElementsByTagName("entry").item(0);
+        assertEquals(spaced.playerName(), entry.getAttribute("player"));
+    }
+
+    @Test
     void expeditionReportListsEverySpeciesWithItsCensus() throws Exception {
         SpeciesCatalog catalog = TestSpecies.catalog();
         Path file = dir.resolve("report.xml");

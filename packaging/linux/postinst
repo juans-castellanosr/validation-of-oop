@@ -1,6 +1,4 @@
 #!/bin/sh
-# postinst for ancient-seas. Replaces jpackage's template so that the menu entry is optional: a system without a
-# writable menu folder (a minimal or headless install) still gets a working game instead of a failed package.
 set -e
 
 case "$1" in

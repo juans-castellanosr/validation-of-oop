@@ -43,12 +43,6 @@ final class OceanRenderer {
     private final HaloSprites halos = new HaloSprites();
     private final boolean canvasTarget;
 
-    /**
-     * Creates a renderer.
-     *
-     * @param canvasTarget whether frames go to a canvas that draws gradients natively (the browser worker),
-     *                     where glows are recorded as gradients instead of cached Java2D sprites
-     */
     OceanRenderer(boolean canvasTarget) {
         this.canvasTarget = canvasTarget;
     }

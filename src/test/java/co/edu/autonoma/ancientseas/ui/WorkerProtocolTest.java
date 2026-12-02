@@ -29,12 +29,16 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 
-/** Runs the page side and the worker side of the protocol against each other in one JVM. */
 class WorkerProtocolTest {
 
     private static class Pipe {
@@ -169,6 +173,158 @@ class WorkerProtocolTest {
     }
 
     @Test
+    void messagesReachTheWorkerInTheOrderThePageSentThem() throws Exception {
+        List<String> posted = Collections.synchronizedList(new ArrayList<>());
+        WorkerChannel channel = new WorkerChannel(new WorkerLink() {
+            @Override
+            public void post(String line) {
+                posted.add(line.split(" ")[0]);
+            }
+
+            @Override
+            public String poll() {
+                return null;
+            }
+        });
+        String catalog = "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog());
+        RemoteGameControl first = new RemoteGameControl(channel, catalog,
+                GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(1)), listener);
+        first.shutdown();
+        GameSession resumed = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(2));
+        resumed.start();
+        new RemoteGameControl(channel, catalog, resumed, listener);
+        channel.send("RESET", "");
+        channel.send("MSG", "Partida recuperada");
+
+        await(() -> posted.size() >= 7);
+        assertEquals(List.of("INIT", "NEW", "STOP", "INIT", "START", "RESET", "MSG"), posted.subList(0, 7));
+    }
+
+    @Test
+    void aRestartBeforeTheFirstCheckpointStillResumesTheSavedGame() throws Exception {
+        List<String> posted = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch restartHandled = new CountDownLatch(1);
+        CountDownLatch outboxReleased = new CountDownLatch(1);
+        AtomicBoolean outboxTimedOut = new AtomicBoolean();
+        AtomicBoolean deliverRestart = new AtomicBoolean();
+        AtomicBoolean restartDelivered = new AtomicBoolean();
+        WorkerChannel channel = new WorkerChannel(new WorkerLink() {
+            @Override
+            public void post(String line) {
+                if (posted.isEmpty()) {
+                    try {
+                        outboxTimedOut.set(!outboxReleased.await(5, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                posted.add(line);
+            }
+
+            @Override
+            public String poll() {
+                if (deliverRestart.compareAndSet(true, false)) {
+                    restartDelivered.set(true);
+                    return "RESTARTED 0 -";
+                }
+                if (restartDelivered.get()) {
+                    restartHandled.countDown();
+                }
+                return null;
+            }
+        });
+        GameSession resumed = GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(3));
+        resumed.start();
+        RemoteGameControl game = new RemoteGameControl(channel, "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog()),
+                resumed, listener);
+
+        deliverRestart.set(true);
+        assertTrue(restartHandled.await(5, TimeUnit.SECONDS));
+        outboxReleased.countDown();
+        await(() -> posted.size() >= 4);
+
+        assertFalse(outboxTimedOut.get());
+        assertEquals(1, game.restarts());
+        assertEquals(List.of("INIT", "START", "INIT", "START"), posted.subList(0, 4).stream().map(l -> l.split(" ")[0]).toList());
+        assertEquals(posted.get(1).split(" ")[2], posted.get(3).split(" ")[2]);
+        game.shutdown();
+    }
+
+    @Test
+    void aRestartThatOverlapsShutdownNeverStartsTheGameAfterStop() throws Exception {
+        List<String> posted = Collections.synchronizedList(new ArrayList<>());
+        AtomicBoolean deliverRestart = new AtomicBoolean();
+        WorkerChannel channel = new WorkerChannel(new WorkerLink() {
+            @Override
+            public void post(String line) {
+                posted.add(line.split(" ")[0]);
+            }
+
+            @Override
+            public String poll() {
+                return deliverRestart.compareAndSet(true, false) ? "RESTARTED 0 -" : null;
+            }
+        });
+        CountDownLatch restartLogged = new CountDownLatch(1);
+        CountDownLatch releaseRestart = new CountDownLatch(1);
+        Handler pauseRestart = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getMessage().startsWith("Game worker restarted")) {
+                    restartLogged.countDown();
+                    try {
+                        releaseRestart.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger log = Logger.getLogger(RemoteGameControl.class.getName());
+        log.addHandler(pauseRestart);
+        try {
+            RemoteGameControl game = new RemoteGameControl(channel, "1.0\n" + new SpeciesCsv().toText(TestSpecies.catalog()),
+                    GameSession.newGame(TestSpecies.catalog(), GameSettings.defaults(), new Random(4)), listener);
+            await(() -> posted.size() == 2);
+            deliverRestart.set(true);
+            assertTrue(restartLogged.await(5, TimeUnit.SECONDS));
+
+            Thread stopper = new Thread(game::shutdown, "test-shutdown");
+            stopper.start();
+            await(() -> stopper.getState() == Thread.State.BLOCKED || stopper.getState() == Thread.State.TERMINATED);
+            releaseRestart.countDown();
+            stopper.join(5000);
+            await(() -> posted.size() == 5);
+
+            assertEquals(List.of("INIT", "NEW", "INIT", "NEW", "STOP"), posted);
+        } finally {
+            log.removeHandler(pauseRestart);
+        }
+    }
+
+    @Test
+    void theResultKeepsAPlayerNameWithALineBreak() throws Exception {
+        Pipe pipe = new Pipe();
+        RemoteGameControl game = startGame(pipe);
+        await(() -> game.latest().status() == GameStatus.RUNNING);
+        game.send(new GameCommand.End());
+        await(() -> game.latest().status().isFinal());
+
+        Optional<ScoreEntry> score = game.result("Ana\nMaría", LocalDateTime.of(2026, 12, 1, 12, 0)).get(5, TimeUnit.SECONDS);
+
+        assertEquals("Ana\nMaría", score.orElseThrow().playerName());
+        game.shutdown();
+    }
+
+    @Test
     void aRestartedWorkerContinuesFromTheLastCheckpoint() throws Exception {
         Pipe pipe = new Pipe();
         RemoteGameControl game = startGame(pipe);
@@ -188,7 +344,6 @@ class WorkerProtocolTest {
     void aRestartedWorkerKeepsTheProgressOfANewGameThatWasNeverSaved() throws Exception {
         Pipe pipe = new Pipe();
         RemoteGameControl game = startGame(pipe);
-        // Longer than the checkpoint period, with no save or other request for a memento from this side.
         await(() -> game.latest().status() == GameStatus.RUNNING && game.latest().elapsedSeconds() > 6.5);
 
         pipe.toPage.add("RESTARTED 0 -");
@@ -261,7 +416,6 @@ class WorkerProtocolTest {
         assertEquals(last, game.latest());
     }
 
-    /** A canvas that never asks for frames; the protocol tests only exercise the game and its messages. */
     private static final class QuietCanvas implements WorkerCanvas {
         @Override
         public double pixelRatio() {

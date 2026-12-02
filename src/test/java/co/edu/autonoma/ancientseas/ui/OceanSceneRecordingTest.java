@@ -13,10 +13,6 @@ import java.util.Random;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The recorder supports only what the ocean scene draws; recording the whole scene in every state it can be
- * in must therefore never reach one of its unsupported operations.
- */
 class OceanSceneRecordingTest {
 
     @ParameterizedTest

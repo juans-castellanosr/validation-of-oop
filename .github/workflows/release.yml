@@ -1,8 +1,5 @@
 name: Publicar una versión de Ancient Seas
 
-# A tag such as v1.2.0 builds, tests, packages, launches every package and, only if all of that passes, publishes
-# the GitHub release. A pull request to main or a manual run does every check and keeps the files as workflow
-# artifacts, but never publishes anything.
 on:
   push:
     tags: ['v*']
@@ -11,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión para nombrar los archivos (X.Y.Z, sin la «v»)'
-        required: true
-        default: '1.1.0'
+        description: 'Versión para nombrar los archivos (X.Y.Z, sin la «v»); vacía, la del proyecto'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -46,18 +43,16 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          # The project's own version, so a tag can only publish what the build file says it is.
           project=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
           case "$GITHUB_EVENT_NAME" in
             push) version="${GITHUB_REF_NAME#v}" ;;
-            workflow_dispatch) version="$INPUT_VERSION" ;;
+            workflow_dispatch) version="${INPUT_VERSION:-$project}" ;;
             *) version="$project" ;;
           esac
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$version" != "$project" ]; then
             echo "::error::La etiqueta v$version no coincide con la versión del proyecto ($project) en build.gradle.kts."
             exit 1
           fi
-          # jpackage needs a numeric version, and macOS rejects a major version of 0.
           if ! [[ "$version" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::La versión «$version» debe tener la forma X.Y.Z con X mayor que 0 (por ejemplo 1.2.0)."
             exit 1
@@ -82,7 +77,6 @@ jobs:
           for resource in data/species.csv data/settings.properties data/saves/sample-save.xml; do
             unzip -l "$jar_file" | grep -q "$resource" || { echo "::error::Falta $resource en el JAR"; exit 1; }
           done
-          # Every class must be for Java 17 (class file version 61), so the JAR runs on Java 17 and later.
           newer=$(unzip -Z1 "$jar_file" '*.class' | while read -r class; do
             major=$(unzip -p "$jar_file" "$class" | od -An -j6 -N2 -tu1 | awk '{print $1 * 256 + $2}')
             [ "$major" -gt 61 ] && echo "$class ($major)"
@@ -257,7 +251,6 @@ jobs:
             --main-class co.edu.autonoma.ancientseas.app.AncientSeasApp \
             --resource-dir packaging/linux \
             --dest deb-out
-          # jpackage's own file name differs between JDK builds, so take the only package it wrote.
           built=(deb-out/*.deb)
           [ "${#built[@]}" -eq 1 ] && [ -f "${built[0]}" ] || { echo "::error::jpackage no produjo exactamente un .deb: ${built[*]}"; exit 1; }
           deb="dist/AncientSeas-$VERSION-${{ matrix.label }}.deb"
@@ -272,8 +265,6 @@ jobs:
       - name: Empaquetar y probar en macOS (sin firma de desarrollador)
         if: runner.os == 'macOS'
         run: |
-          # Apple Silicon refuses code with no signature at all; an ad-hoc signature lets it start. Without an
-          # Apple Developer ID and notarization, Gatekeeper still rejects it; that rejection is recorded, not hidden.
           codesign --force --deep --sign - image/AncientSeas.app
           codesign --verify --deep --strict --verbose=2 image/AncientSeas.app
           dmg="dist/AncientSeas-$VERSION-${{ matrix.label }}.dmg"
@@ -304,7 +295,6 @@ jobs:
 
   release:
     name: Publicar la versión
-    # Only a v* tag publishes, and only after the JAR and every native package passed their checks.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build, jar-smoke, native]
     runs-on: ubuntu-latest

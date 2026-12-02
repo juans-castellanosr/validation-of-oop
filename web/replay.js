@@ -1,17 +1,7 @@
-// Replays a frame recorded by RecordingGraphics2D on a Canvas2D context. Loaded by the game worker with
-// importScripts; it has no other dependency, so a page can also load it with a classic <script>.
-//
-// Format of the command buffer (one number per entry):
-//   1 transform a b c d e f · 2 color r g b alpha · 3 linear x1 y1 x2 y2 stops · 4 radial cx cy r fx fy stops
-//   5 alpha a · 6 stroke width cap join miter · 7 fill path · 8 draw path · 9 image id · 10 text index size style x y
-//   stops = n, then n × (fraction r g b alpha); path = segments, evenOdd, then per segment its type and coordinates.
 
-// The scene's text uses Java's logical SansSerif font, which CheerpJ draws with Liberation Sans; the canvas
-// loads the same two files from the CheerpJ runtime so glyphs and widths match what Java measured.
 const SCENE_FONT_FAMILY = '"Ancient Seas Sans", sans-serif';
 const SCENE_FONT_BASE = 'https://cjrtnc.leaningtech.com/5.0/fc/ttf/';
 
-/** Loads the scene's fonts into the given FontFaceSet (self.fonts in a worker, document.fonts in a page). */
 async function loadSceneFonts(fontSet) {
   const faces = [new FontFace('Ancient Seas Sans', `url(${SCENE_FONT_BASE}LiberationSans-Regular.ttf)`, { weight: '400' }),
                  new FontFace('Ancient Seas Sans', `url(${SCENE_FONT_BASE}LiberationSans-Bold.ttf)`, { weight: '700' })];
@@ -41,15 +31,6 @@ function replayPath(g, b, i) {
   return [i, evenOdd ? 'evenodd' : 'nonzero'];
 }
 
-/**
- * Draws one recorded frame, clearing the canvas first.
- * @param g      the Canvas2D context
- * @param images uploaded images by id
- * @param b      the command buffer
- * @param len    how many entries belong to the frame
- * @param strs   the frame's texts, separated by U+0001
- * @returns false if the buffer holds an unknown operation
- */
 function replayFrame(g, images, b, len, strs) {
   const texts = strs ? strs.split('\u0001') : [];
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, g.canvas.width, g.canvas.height);

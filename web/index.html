@@ -70,32 +70,20 @@
     const placeholder = document.getElementById('placeholder');
     const base = new URL('.', location.href).pathname;
     const jarPath = '/app' + base + 'ancient-seas.jar';
-    // Same folder as the published game: IndexedDB is per origin, so the local lab server never touches the
-    // saves of the published site.
     const dataFolder = '/files/ancient-seas/data';
     const abs = () => performance.timeOrigin + performance.now();
     let canvas = document.getElementById('ocean'), worker = null, lastView = null, lastPlace = null, pageInbox = [];
-    let ws = {}, rows = [], pageRaf = 0, longTask = 0, started = false, restarts = 0, lastExport = null, lastEnvironment = null;
-    // Build stamp: every exported result names the exact JAR and scripts it measured.
+    let ws = {}, rows = [], pageRaf = 0, longTask = 0, started = false, restarts = 0, lastEnvironment = null;
     const shortHash = async url => { const bytes = await (await fetch(url, { cache: 'no-store' })).arrayBuffer();
       return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 6)].map(x => x.toString(16).padStart(2, '0')).join(''); };
     const build = {};
     let buildReady = null;
     const stampBuild = () => buildReady ??= Promise.all([['jar', 'ancient-seas.jar'], ['gameWorkerJs', 'game-worker.js'], ['metricsJs', 'metrics.js'], ['page', location.pathname]]
       .map(async ([k, u]) => { try { build[k] = await shortHash(u); } catch (e) { build[k] = 'n/d'; } }));
-    // Game area size. Without the parameter the game fills the window (natural mode: what a player sees, and the
-    // mode acceptance is measured in). ?logical=ref keeps, at any DPR, the CSS size the natural mode has at DPR
-    // 1.25 on this window, so higher DPRs draw more device pixels, as on a high-resolution monitor; at DPR 1.5 or
-    // 2 it can exceed the window and the page scrolls. ?logical=1100x560 forces a size.
     const params = new URLSearchParams(location.search);
-    // Lab mode (?lab=1): the measurement panel, the lab buttons and the test hooks. Without it the page is the
-    // plain game, as published.
-    const LAB = params.has('lab');
-    // The game runs in a worker that draws on an OffscreenCanvas. A browser without them runs the whole game on
-    // the page, as the first web edition did: the same JAR, drawn by Java2D in CheerpJ.
+    const LAB = params.get('lab') === '1';
     const WORKER = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
       && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
-    // A worker that keeps failing is not restarted forever: after this many automatic restarts the visitor is told.
     const MAX_AUTO_RESTARTS = 3;
     for (const id of ['restart', 'copy', 'auto']) document.getElementById(id).hidden = !LAB;
     document.getElementById('hud').hidden = !LAB;
@@ -109,10 +97,7 @@
     })();
     if (logical) { const m = document.querySelector('main'); Object.assign(m.style, { flex: 'none', width: logical.w + 'px', height: logical.h + 'px', minHeight: '0', margin: '0 auto' }); }
     const fits = () => { if (!logical || logical.mode === 'ref') return true; const r = document.querySelector('main').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
-    // Input stamps: each trusted game key press or left click on the ocean is stamped here and attached to the
-    // next command the page sends; the worker reports the first drawn frame that reflects that command.
     const inputStamps = [], STAMP_MAX_AGE_MS = 300;
-    // Everything that measures the page runs only in lab mode: a player's page does no extra work.
     if (LAB) {
       addEventListener('error', e => console.error('LABAPP page error: ' + e.message));
       addEventListener('unhandledrejection', e => console.error('LABAPP page unhandled rejection: ' + (e.reason && e.reason.stack || e.reason)));
@@ -130,7 +115,6 @@
       while (inputStamps.length && abs() - inputStamps[0].at > STAMP_MAX_AGE_MS) inputStamps.shift();
       return inputStamps.shift();
     }
-    // Lab test hook: the page's JVM publishes where named Swing components are, so tests click by identifier.
     let uiComponents = [];
     const uiBounds = id => [...uiComponents].reverse().find(u => u.id === id) ?? null;
     const uiFind = id => {
@@ -140,7 +124,6 @@
       const r = win.getBoundingClientRect();
       return { x: r.left + c.x + c.w / 2, y: r.top + c.y + c.h / 2 };
     };
-    // How the game area is shared between CheerpJ's window frame, Swing's HUD and the ocean, in CSS px.
     function layout() {
       const area = document.querySelector('main').getBoundingClientRect(), win = [...document.querySelectorAll('.cjWindow')].find(el => el.offsetParent !== null)?.getBoundingClientRect();
       const hud = uiBounds('game.hud'), ocean = uiBounds('game.ocean');
@@ -150,7 +133,6 @@
         belowOceanCss: Math.round(win.height) - ocean.y - ocean.h, oceanShareOfArea: +((ocean.w * ocean.h) / (area.width * area.height)).toFixed(3),
         overflowsWindow: area.right > innerWidth || area.bottom > innerHeight };
     }
-    // Environment: the display rate the page sees with the game running, power state and browser.
     async function environment() {
       const t0 = performance.now(); let n = 0; await new Promise(r => { (function f() { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(); })(); });
       const env = { pageRafHz: +(n / ((performance.now() - t0) / 1000)).toFixed(1) };
@@ -159,8 +141,12 @@
       env.hardwareConcurrency = navigator.hardwareConcurrency; env.deviceMemoryGb = navigator.deviceMemory ?? null;
       return env;
     }
-    let captureWaiter = null, lastMotion = null;
-    const capture = (summaryOnly = false) => new Promise(res => { captureWaiter = res; worker.postMessage({ type: 'export', summaryOnly }); });
+    let captureWaiter = null, captureQueue = Promise.resolve(), lastMotion = null;
+    const noCapture = { error: 'the game worker is not running', summary: { runningSeconds: 0 } };
+    const capture = (summaryOnly = false) => captureQueue = captureQueue.then(() => new Promise(res => {
+      if (!worker) { res(noCapture); return; }
+      captureWaiter = res; worker.postMessage({ type: 'export', summaryOnly });
+    }));
     if (LAB) Object.assign(window, { __uiFind: uiFind, __uiIds: () => uiComponents.map(u => u.id), __uiBounds: uiBounds, __capture: capture });
     function startWorker() {
       const off = canvas.transferControlToOffscreen();
@@ -170,22 +156,26 @@
         if (e.data.type === 'line') pageInbox.push(e.data.line);
         else if (e.data.type === 'stats') ws = e.data;
         else if (e.data.type === 'capture' && captureWaiter) { captureWaiter(e.data); captureWaiter = null; }
+        else if (e.data.type === 'failed') workerFailed(e.data.reason);
       };
-      worker.onerror = e => {
-        console.error('Ancient Seas: the game worker failed:', e.message);
-        if (autoRestarts < MAX_AUTO_RESTARTS) { autoRestarts++; restartWorker('error'); return; }
-        worker.terminate(); worker = null;
-        status.textContent = workerFailure = 'El motor del juego falló varias veces seguidas. Recarga la página para volver a intentarlo.';
-      };
+      worker.onerror = e => workerFailed(e.message);
       worker.postMessage({ type: 'init', canvas: off, dpr: devicePixelRatio, jar: jarPath, lab: LAB }, [off]);
-      // A fresh worker gets the view size and the reduced-motion setting the page already sent to the old one.
       for (const line of [lastView, lastMotion]) if (line) worker.postMessage({ type: 'line', line });
     }
-    // Once set, no later progress message hides it.
     let autoRestarts = 0, workerFailure = null;
-    function restartWorker(reason) {
-      if (worker) worker.terminate();
+    function workerFailed(reason) {
+      console.error('Ancient Seas: the game worker failed:', reason);
+      if (autoRestarts < MAX_AUTO_RESTARTS) { autoRestarts++; restartWorker('error'); return; }
+      discardWorker();
+      status.textContent = workerFailure = 'El motor del juego falló varias veces. Recarga la página para volver a intentarlo.';
+    }
+    function discardWorker() {
+      worker?.terminate(); worker = null;
+      if (captureWaiter) { captureWaiter(noCapture); captureWaiter = null; }
       const fresh = canvas.cloneNode(false); canvas.replaceWith(fresh); canvas = fresh;
+    }
+    function restartWorker(reason) {
+      discardWorker();
       if (lastPlace) place(...lastPlace);
       restarts++; if (LAB) console.log('LABAPP worker restarted: ' + reason);
       startWorker(); pageInbox.push('RESTARTED 0 -');
@@ -224,7 +214,7 @@
     }, 1000);
     document.getElementById('copy').addEventListener('click', async () => {
       await stampBuild();
-      const capture = await capture();
+      const captured = await capture();
       const game = document.querySelector('main').getBoundingClientRect();
       const text = JSON.stringify({ userAgent: navigator.userAgent, build, dpr: devicePixelRatio,
         screenPhysical: `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}`,
@@ -232,12 +222,10 @@
         logical: logical ?? { mode: 'natural' }, gameAreaCss: `${Math.round(game.width)}x${Math.round(game.height)}`, canvasDevicePx: ws.canvas, scene: ws.scene,
         layout: layout(), environment: lastEnvironment,
         memoryNote: 'pageJsHeapMb is the page isolate only; the worker JS heap and the browser total are not readable from the page: report the Task Manager figure. Java heap figures are not exported because CheerpJ reports a fixed 1024 MB for Runtime.totalMemory() - freeMemory().',
-        summary: capture.summary, sessions: capture.sessions, lastSeconds: rows }, null, 1);
-      lastExport = text; window.__lastExport = text;
+        captureError: captured.error ?? null, summary: captured.summary, sessions: captured.sessions ?? [], lastSeconds: rows }, null, 1);
+      window.__lastExport = text;
       try { await navigator.clipboard.writeText(text); alert('Resultados copiados'); } catch (e) { prompt('Copia estos resultados:', text); }
     });
-    // Comparable runs on any machine: a fixed 60 s pattern of arrow keys and clicks on the ocean, measured
-    // only while the game is running, then the capture is copied.
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const KEYS = [['ArrowUp', 38], ['ArrowRight', 39], ['ArrowDown', 40], ['ArrowLeft', 37]];
     function key(type, [name, code]) {
@@ -276,7 +264,9 @@
         idleSince = null;
         const k = KEYS[i % 4]; key('keydown', k); await sleep(900); key('keyup', k); await sleep(600);
         if (i % 3 === 2) clickOcean(...spots[(i / 3 | 0) % 4]);
-        i++; summary = (await capture(true)).summary;
+        i++; const result = await capture(true);
+        if (result.error) { outcome = 'la captura falló: ' + result.error; break; }
+        summary = result.summary;
         if (performance.now() - startedAt > 12000 && summary.stampsResolved === 0) { outcome = 'las entradas sintéticas no llegan al juego'; break; }
         auto.textContent = `Prueba automática: ${Math.min(60, summary.runningSeconds).toFixed(0)} / 60 s`;
       }
@@ -292,15 +282,11 @@
       started = true; button.disabled = true; button.textContent = 'Cargando…';
       status.textContent = 'Preparando Java 17 y el entorno gráfico…';
       try {
-        // CheerpJ can be initialised once per page; a retry after a later failure reuses it.
         if (!cheerpjReady) {
           if (WORKER) { startWorker(); watchDpr(); }
           await cheerpjInit({ version: 17,
             javaProperties: [
-              // PBKDF2 runs far slower here and the PIN only guards this browser's own data, which anyone with
-              // the browser can read: a local barrier, not server authentication.
               'ancientseas.pinIterations=1000',
-              // Files written to /files/downloads/ are downloaded to the visitor's computer.
               'ancientseas.downloadsDir=/files/downloads']
               .concat(WORKER ? ['ancientseas.gameWorker=true'] : [], LAB ? ['ancientseas.testHooks=true'] : []),
             natives: {
@@ -324,13 +310,14 @@
         status.textContent = workerFailure ?? (LAB ? 'Ancient Seas (modo laboratorio' + (WORKER ? ': juego en Web Worker).' : ', sin Web Worker).')
           : 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.');
         const exitCode = await cheerpjRunJar(jarPath, dataFolder);
-        worker?.terminate(); worker = null;
-        status.textContent = exitCode === 0
+        discardWorker();
+        status.textContent = workerFailure ?? (exitCode === 0
           ? 'Ancient Seas se cerró. Recarga la página para volver a jugar.'
-          : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`;
+          : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`);
         button.textContent = 'Juego cerrado';
       } catch (error) {
         console.error('No se pudo iniciar Ancient Seas:', error);
+        if (!cheerpjReady) discardWorker();
         status.textContent = 'No se pudo iniciar el juego. Revisa la consola del navegador.';
         button.textContent = 'Reintentar';
         button.disabled = false;

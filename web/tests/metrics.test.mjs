@@ -1,5 +1,3 @@
-// Synthetic regression tests of the capture math (web/metrics.js). They feed volumes far beyond a
-// 10-minute soak without playing; they are not a stability validation of the game.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -15,10 +13,6 @@ test("matches the original percentiles, mean and max on soak-sized data", () => 
     for (const k of ["n", "p50", "p95", "p99", "max"]) assert.equal(after[k], before[k], `${k} for n=${n}`);
     assert.ok(Math.abs(after.mean - before.mean) < 1e-9);
   }
-});
-
-test("the original code overflows the stack at large volumes (documents the defect)", () => {
-  assert.throws(() => originalSummary(syntheticSessions(130000)), RangeError);
 });
 
 for (const n of [10000, 20000, 50000, 100000, 200000, 500000]) {

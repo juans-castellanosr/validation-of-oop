@@ -44,10 +44,8 @@ public final class AdminAccess {
     }
 
     /**
-     * Creates the protection for a new PIN, with a fresh random salt. The hash uses the 600 000 PBKDF2
-     * iterations recommended by OWASP, unless the system property {@code ancientseas.pinIterations} gives
-     * another valid count; the browser edition lowers it because PBKDF2 there runs far slower and its PIN only
-     * keeps visitors out of the editor of that browser's own copy of the data.
+     * Creates the protection for a new PIN, with a fresh random salt. The hash uses 600 000 PBKDF2 iterations
+     * unless the system property {@code ancientseas.pinIterations} gives another valid count.
      *
      * @param pin the digits chosen by staff
      * @return the protection that accepts exactly that PIN
@@ -166,12 +164,6 @@ public final class AdminAccess {
         return true;
     }
 
-    /**
-     * PBKDF2-HMAC-SHA256 (RFC 8018) for a single 32-byte block, byte for byte what the JDK's
-     * {@code PBKDF2WithHmacSHA256} produces for a UTF-8 password. It is written out so that it can give way to
-     * other threads every few milliseconds: the browser runtime runs all Java threads on one browser thread
-     * and does not preempt a busy one, so an uninterrupted derivation froze the interface for seconds.
-     */
     private static byte[] derive(char[] pin, byte[] salt, int iterations) {
         ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(pin));
         byte[] password = new byte[encoded.remaining()];

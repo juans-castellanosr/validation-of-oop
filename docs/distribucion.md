@@ -25,7 +25,7 @@ El JAR es el mismo para los tres sistemas: Swing, sin dependencias, compilado pa
   - con el .tar.gz: descomprímelo y ejecuta `AncientSeas/bin/AncientSeas`.
 - **macOS**: abre el .dmg y arrastra «AncientSeas» a Aplicaciones. Lee antes la sección de limitaciones.
 
-Los datos (partidas, puntuaciones, ajustes y registro) se guardan en la carpeta del usuario, como explica el README en «Carpeta de datos». Así, instalar una versión nueva no borra nada.
+Los datos (partidas, puntuaciones, ajustes y registro) se guardan en la carpeta `data` de la carpeta desde donde se inicia el juego, si existe y se puede escribir en ella; si no, en la carpeta de datos del usuario. Al abrir un paquete instalado desde el menú, normalmente es la carpeta del usuario. Las rutas exactas están en el README, en «Carpeta de datos». Instalar una versión nueva no borra ni sobrescribe esos datos.
 
 ## Limitaciones en macOS (Gatekeeper)
 
