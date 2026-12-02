@@ -17,7 +17,7 @@ Se puede jugar en el navegador, sin instalar Java. Esa edición ejecuta el mismo
 * [Arquitectura y diseño](docs/analisis-diseno.md): análisis, decisiones de diseño y diagramas UML por paquete.
 * [Versión web](docs/publicacion-cheerpj.md): publicación con CheerpJ, funcionamiento en el navegador y limitaciones.
 * [Pruebas y cobertura](docs/pruebas-y-cobertura.md): cómo ejecutar las pruebas y qué cobertura se obtuvo. La [referencia de la API (Javadoc)](https://juans-castellanosr.github.io/validation-of-oop/docs/api/) se publica junto a este sitio.
-* [Distribución](docs/distribucion.md): ejecución del JAR y de los paquetes nativos, limitaciones en macOS y publicación de versiones. También las [notas preparadas para la versión 1.1.0](docs/notas-de-version/v1.1.0.md), pendiente de publicar.
+* [Distribución](docs/distribucion.md): ejecución del JAR y de los paquetes nativos, limitaciones en macOS y publicación de versiones. También las [notas de la versión 1.1.0](docs/notas-de-version/v1.1.0.md).
 * [Prototipos y comparación](docs/prototipos/comparacion.md): los prototipos de Figma frente a la interfaz final.
 * [Fuentes y licencias](docs/fuentes.md): respaldo científico del catálogo y recursos gráficos y sonoros.
 * [Registro de prompts](docs/registro-prompts.md): uso de asistentes de IA en el proyecto.
