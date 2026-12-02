@@ -12,7 +12,7 @@ permissions:
 
 # Never cancel a deployment that already started; the next one waits for it.
 concurrency:
-  group: github-pages
+  group: ${{ github.event_name == 'pull_request' && format('pages-check-{0}', github.ref) || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
