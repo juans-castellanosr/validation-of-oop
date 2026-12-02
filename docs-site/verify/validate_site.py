@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
-from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 from urllib.parse import unquote, urlsplit
 
 GAME_FILES: Tuple[str, ...] = (
@@ -391,9 +391,9 @@ class LinkChecker:
                     result.fail(message)
 
     def problem_with(self, reference: str, source_dir: str, source: Path) -> Optional[str]:
-        if reference.strip().startswith("#"):
+        if reference.strip().startswith(("#", "?")):
             self.checked += 1
-            return self.fragment_problem(Local(source, unquote(reference.strip()[1:])))
+            return self.fragment_problem(Local(source, unquote(reference.strip().partition("#")[2])))
         key = (source_dir, reference)
         if key not in self._resolved:
             self._resolved[key] = resolve_reference(reference, source_dir, self._site, self._prefix)
@@ -471,10 +471,15 @@ class ExpectedItem:
     may_be_title: bool = False
 
 
+HEADING = "heading"
+TABLE_CELL = "table cell"
+CODE_LINE = "code line"
+
+
 @dataclass(frozen=True)
 class PageText:
-    body: str
     title: str
+    structures: Mapping[str, FrozenSet[str]]
 
 
 _PLACEHOLDER = re.compile("\ue000(\\d+)\ue001")
@@ -602,7 +607,7 @@ def extract_expected(markdown: str) -> List[ExpectedItem]:
             if closes_fence(line, fence):
                 fence = None
             elif line.strip():
-                items.append(ExpectedItem("code line", collapse_whitespace(line)))
+                items.append(ExpectedItem(CODE_LINE, collapse_whitespace(line)))
             index += 1
             continue
         fence = opens_fence(line)
@@ -613,24 +618,29 @@ def extract_expected(markdown: str) -> List[ExpectedItem]:
             text = normalize_inline(heading_text(heading.group(2)), labels)
             if text:
                 leading = len(heading.group(1)) == 1 and headings_seen == 0
-                items.append(ExpectedItem("heading", text, may_be_title=leading))
+                items.append(ExpectedItem(HEADING, text, may_be_title=leading))
             headings_seen += 1
             index += 1
         elif starts_table(lines, index):
+            collect_table_row(lines[index], labels, items)
             index = collect_table_body(lines, index + 2, labels, items)
         else:
             index += 1
     return items
 
 
+def collect_table_row(line: str, labels: FrozenSet[str], items: List[ExpectedItem]) -> None:
+    for cell in split_table_cells(line):
+        text = normalize_inline(cell, labels)
+        if text:
+            items.append(ExpectedItem(TABLE_CELL, text))
+
+
 def collect_table_body(
     lines: Sequence[str], index: int, labels: FrozenSet[str], items: List[ExpectedItem]
 ) -> int:
     while index < len(lines) and lines[index].strip() and "|" in lines[index]:
-        for cell in split_table_cells(lines[index]):
-            text = normalize_inline(cell, labels)
-            if text:
-                items.append(ExpectedItem("table cell", text))
+        collect_table_row(lines[index], labels, items)
         index += 1
     return index
 
@@ -646,11 +656,19 @@ _BLOCK_TAGS = frozenset(
 _HIDDEN_TAGS = frozenset({"script", "style", "template"})
 
 
+_STRUCTURE_BY_TAG = {
+    "h1": HEADING, "h2": HEADING, "h3": HEADING, "h4": HEADING, "h5": HEADING, "h6": HEADING,
+    "th": TABLE_CELL, "td": TABLE_CELL,
+    "pre": CODE_LINE, "code": CODE_LINE,
+}
+
+
 class _VisibleTextParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.body: List[str] = []
         self.title: List[str] = []
+        self.structures: Dict[str, Set[str]] = {kind: set() for kind in (HEADING, TABLE_CELL, CODE_LINE)}
+        self._open: List[Tuple[str, List[str]]] = []
         self._hidden: Optional[str] = None
         self._in_title = False
 
@@ -659,6 +677,8 @@ class _VisibleTextParser(HTMLParser):
             self._hidden = tag
         elif tag == "title":
             self._in_title = True
+        if tag in _STRUCTURE_BY_TAG:
+            self._open.append((tag, []))
         self._separate(tag)
 
     def handle_endtag(self, tag: str) -> None:
@@ -667,22 +687,38 @@ class _VisibleTextParser(HTMLParser):
         elif tag == "title":
             self._in_title = False
         self._separate(tag)
+        for position in range(len(self._open) - 1, -1, -1):
+            if self._open[position][0] == tag:
+                self._close(self._open.pop(position))
+                break
 
     def handle_data(self, data: str) -> None:
         if self._hidden is not None:
             return
-        (self.title if self._in_title else self.body).append(data)
+        if self._in_title:
+            self.title.append(data)
+        for _, chunks in self._open:
+            chunks.append(data)
 
     def _separate(self, tag: str) -> None:
         if tag in _BLOCK_TAGS:
-            self.body.append(" ")
+            for _, chunks in self._open:
+                chunks.append("\n" if tag == "br" else " ")
+
+    def _close(self, collected: Tuple[str, List[str]]) -> None:
+        tag, chunks = collected
+        kind = _STRUCTURE_BY_TAG[tag]
+        text = "".join(chunks)
+        texts = text.split("\n") if kind == CODE_LINE else [text]
+        self.structures[kind].update(collapsed for collapsed in map(collapse_whitespace, texts) if collapsed)
 
 
 def extract_page_text(document: str) -> PageText:
     parser = _VisibleTextParser()
     parser.feed(document)
     parser.close()
-    return PageText(collapse_whitespace("".join(parser.body)), collapse_whitespace("".join(parser.title)))
+    structures = {kind: frozenset(texts) for kind, texts in parser.structures.items()}
+    return PageText(collapse_whitespace("".join(parser.title)), structures)
 
 
 def missing_items(items: Sequence[ExpectedItem], page: PageText) -> List[ExpectedItem]:
@@ -690,7 +726,7 @@ def missing_items(items: Sequence[ExpectedItem], page: PageText) -> List[Expecte
     return [
         item
         for item in unique
-        if item.text not in page.body and not (item.may_be_title and item.text in page.title)
+        if item.text not in page.structures[item.kind] and not (item.may_be_title and item.text in page.title)
     ]
 
 

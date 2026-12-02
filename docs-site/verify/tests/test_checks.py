@@ -82,6 +82,16 @@ class LinksCheckTest(SiteTestCase):
         self.assertIn("anchor #b", failures)
         self.assertNotIn("anchor #a ", failures)
 
+    def test_query_only_reference_checks_its_fragment(self) -> None:
+        self.write_site("docs/page.html", '<h1 id="a"></h1><a href="?view=all#a">ok</a><a href="?view=all#missing">bad</a>')
+        failures = self.failures_of("links")
+        self.assertIn("anchor #missing", failures)
+        self.assertNotIn("anchor #a ", failures)
+
+    def test_query_only_and_empty_references_without_fragment_are_valid(self) -> None:
+        self.write_site("docs/page.html", '<a href="?view=all">q</a><a href="">e</a><a href="#">t</a>')
+        self.assertEqual([], self.results()["links"].failures)
+
     def test_known_javadoc_defect_is_a_note_not_a_failure(self) -> None:
         self.write_site("docs/api/stylesheet.css", "@import url('resources/fonts/dejavu.css');")
         links = self.results()["links"]
@@ -171,7 +181,32 @@ class FidelityCheckTest(SiteTestCase):
         self.assertIn("code line 'run --fast'", self.failures_of("fidelity"))
 
     def test_leading_h1_may_appear_only_as_title(self) -> None:
-        self.write_site("docs/guia/index.html", "<title>Guide</title><h2>Install</h2><td>alpha</td><td>beta</td><pre>run --fast</pre>")
+        self.write_site("docs/guia/index.html", "<title>Guide</title><h2>Install</h2><th>Name</th><th>Value</th><td>alpha</td><td>beta</td><pre>run --fast</pre>")
+        self.assertEqual([], self.results()["fidelity"].failures)
+
+    def test_missing_table_header_cell_fails(self) -> None:
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><h2>Install</h2><th>Name</th><td>alpha</td><td>beta</td><pre>run --fast</pre>")
+        self.assertIn("table cell 'Value'", self.failures_of("fidelity"))
+
+    def test_heading_is_not_satisfied_by_longer_heading(self) -> None:
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><h2>Installation instructions</h2><th>Name</th><th>Value</th><td>alpha</td><td>beta</td><pre>run --fast</pre>")
+        self.assertIn("heading 'Install'", self.failures_of("fidelity"))
+
+    def test_heading_text_in_a_paragraph_is_not_a_heading(self) -> None:
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><p>Install</p><th>Name</th><th>Value</th><td>alpha</td><td>beta</td><pre>run --fast</pre>")
+        self.assertIn("heading 'Install'", self.failures_of("fidelity"))
+
+    def test_table_cell_is_not_satisfied_by_longer_cell(self) -> None:
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><h2>Install</h2><th>Name</th><th>Value</th><td>alpha</td><td>betamax</td><pre>run --fast</pre>")
+        self.assertIn("table cell 'beta'", self.failures_of("fidelity"))
+
+    def test_code_line_is_not_satisfied_by_longer_line(self) -> None:
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><h2>Install</h2><th>Name</th><th>Value</th><td>alpha</td><td>beta</td><pre>run --fast now</pre>")
+        self.assertIn("code line 'run --fast'", self.failures_of("fidelity"))
+
+    def test_code_lines_match_individual_rendered_lines(self) -> None:
+        self.write_repo("docs/guia.md", "# Guide\n\n```\none\ntwo\n```\n")
+        self.write_site("docs/guia/index.html", "<h1>Guide</h1><pre><code>one\ntwo\n</code></pre>")
         self.assertEqual([], self.results()["fidelity"].failures)
 
     def test_non_leading_heading_is_not_satisfied_by_title(self) -> None:
@@ -246,7 +281,7 @@ class NormalizationTest(unittest.TestCase):
     def test_table_with_escaped_pipe_and_empty_cell(self) -> None:
         markdown = "| a | b |\n|---|---|\n| x \\| y |  |\n"
         cells = [item.text for item in validate_site.extract_expected(markdown) if item.kind == "table cell"]
-        self.assertEqual(["x | y"], cells)
+        self.assertEqual(["a", "b", "x | y"], cells)
 
 
 if __name__ == "__main__":
