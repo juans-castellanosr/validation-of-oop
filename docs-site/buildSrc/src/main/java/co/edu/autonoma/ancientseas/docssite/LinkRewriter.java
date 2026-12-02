@@ -90,7 +90,7 @@ final class LinkRewriter {
                 }
             }
             if (closerStart < 0) {
-                return false;
+                continue;
             }
             if (position < closerStart) {
                 return true;

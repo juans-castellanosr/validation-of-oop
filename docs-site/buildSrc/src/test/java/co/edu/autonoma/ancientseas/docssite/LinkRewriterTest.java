@@ -121,6 +121,12 @@ class LinkRewriterTest {
     }
 
     @Test
+    void unmatchedBacktickRunDoesNotHideLaterCodeSpan() {
+        assertEquals("a ```x ``[x](missing.md)`` [g](" + BASE + "wiki/guia/guide)",
+                rewriter.rewrite("a ```x ``[x](missing.md)`` [g](guide.md)", "docs", "page"));
+    }
+
+    @Test
     void mismatchedBacktickRunsDoNotFormASpan() {
         assertThrows(StagingException.class, () -> rewriter.rewrite("`` a ` [x](not-mapped.md)", "docs", "page"));
     }
