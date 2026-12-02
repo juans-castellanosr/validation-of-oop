@@ -49,6 +49,25 @@ jobs:
           touch _site/.nojekyll
           ls -la _site
 
+      - name: Probar la documentación
+        run: |
+          ./gradlew --no-daemon -p docs-site :buildSrc:test
+          python3 -I -B -m unittest discover -s docs-site/verify/tests
+
+      - name: Construir la documentación
+        run: ./gradlew --no-daemon -p docs-site siteBuild
+
+      - name: Agregar la documentación y el Javadoc al sitio
+        run: |
+          test -d docs-site/build/site
+          test -d build/docs/javadoc
+          mkdir -p _site/docs/api
+          cp -a docs-site/build/site/. _site/docs/
+          cp -a build/docs/javadoc/. _site/docs/api/
+
+      - name: Validar el sitio
+        run: python3 -I docs-site/verify/validate_site.py --site _site --repo . --prefix /validation-of-oop/
+
       - name: Preparar GitHub Pages
         uses: actions/configure-pages@v5
 
