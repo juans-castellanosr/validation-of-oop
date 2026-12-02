@@ -4,7 +4,7 @@ La edición web de Ancient Seas está en <https://juans-castellanosr.github.io/v
 
 ## Cómo se publica
 
-El workflow `.github/workflows/deploy-cheerpj-pages.yml` se ejecuta con cada _push_ a `main` (o a mano desde **Actions**). Compila y prueba el proyecto con `./gradlew build`, comprueba que el JAR tenga la clase principal y el catálogo, y publica en GitHub Pages un sitio con cinco archivos: `index.html` (el lanzador de `web/index.html`), `ancient-seas.jar` y los tres scripts del motor en segundo plano (`game-worker.js`, `replay.js` y `metrics.js`). Para que funcione, el repositorio debe tener **Settings > Pages > Source** en **GitHub Actions**.
+El workflow `.github/workflows/deploy-cheerpj-pages.yml` se ejecuta con cada _push_ a `main` (o a mano desde **Actions**). Compila y prueba el proyecto con `./gradlew build`, comprueba que el JAR tenga la clase principal y el catálogo, y publica en GitHub Pages el juego en cinco archivos: `index.html` (el lanzador de `web/index.html`), `ancient-seas.jar` y los tres scripts del motor en segundo plano (`game-worker.js`, `replay.js` y `metrics.js`). El mismo workflow construye el sitio de documentación con Orchid y lo publica bajo `/docs/`, con el Javadoc en `/docs/api/`; antes de subir el sitio, un validador comprueba sus enlaces y archivos. Para que funcione, el repositorio debe tener **Settings > Pages > Source** en **GitHub Actions**.
 
 ## Cómo funciona en el navegador
 

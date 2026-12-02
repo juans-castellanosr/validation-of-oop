@@ -2,7 +2,7 @@
 
 ## Qué se publica
 
-Cada versión de GitHub (Releases) incluye estos archivos:
+Todavía no hay ninguna versión publicada en GitHub (Releases); el proceso que las crea se describe en «Cómo se publica una versión». Cada versión publicada incluirá estos archivos:
 
 | Archivo | Para qué sistema | Necesita Java |
 | --- | --- | --- |

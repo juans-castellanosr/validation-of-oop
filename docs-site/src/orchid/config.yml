@@ -1,0 +1,79 @@
+site:
+  about:
+    siteName: 'Ancient Seas · Documentación'
+    social:
+      - icon: 'fab fa-github'
+        label: GitHub
+        link: 'https://github.com/juans-castellanosr/validation-of-oop'
+theme:
+  primaryColor: '#2a6f97'
+  logo: 'assets/media/brand/wordmark.svg'
+  sidebarBackgroundType: SOLID
+  sidebarBackground: primary
+  extraCss:
+    - 'assets/css/docs.css'
+  menu:
+    - type: link
+      title: 'Jugar Ancient Seas'
+      url: 'https://juans-castellanosr.github.io/validation-of-oop/'
+    - type: link
+      title: 'GitHub'
+      url: 'https://github.com/juans-castellanosr/validation-of-oop'
+wiki:
+  sections:
+    - key: inicio
+      title: Inicio
+    - key: guia
+      title: Guía del usuario
+    - key: administracion
+      title: Administración
+    - key: arquitectura
+      title: Arquitectura y diseño
+    - key: version-web
+      title: Versión web
+    - key: desarrollo
+      title: Desarrollo
+    - key: distribucion
+      title: Distribución
+    - key: recursos
+      title: Recursos del proyecto
+allPages:
+  components:
+    - type: pageContent
+    - type: orchidSearch
+  menu:
+    - type: separator
+      title: Inicio
+    - type: wiki
+      section: inicio
+    - type: separator
+      title: Guía del usuario
+    - type: wiki
+      section: guia
+    - type: separator
+      title: Administración
+    - type: wiki
+      section: administracion
+    - type: separator
+      title: Arquitectura y diseño
+    - type: wiki
+      section: arquitectura
+    - type: separator
+      title: Versión web
+    - type: wiki
+      section: version-web
+    - type: separator
+      title: Desarrollo
+    - type: wiki
+      section: desarrollo
+    - type: link
+      title: 'API (Javadoc)'
+      url: 'api/'
+    - type: separator
+      title: Distribución
+    - type: wiki
+      section: distribucion
+    - type: separator
+      title: Recursos del proyecto
+    - type: wiki
+      section: recursos

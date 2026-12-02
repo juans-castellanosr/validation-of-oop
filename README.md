@@ -8,7 +8,9 @@ También se puede jugar en el navegador, sin instalar Java, en <https://juans-ca
 
 ## Descargar y jugar
 
-En la página de versiones (Releases) del repositorio hay dos opciones:
+Todavía no hay ninguna versión publicada en la página de versiones (Releases) del repositorio. Mientras tanto, el juego se puede jugar en el navegador o compilar desde el código, como explica [Compilar, probar y ejecutar](#compilar-probar-y-ejecutar).
+
+Cada versión que se publique allí traerá dos opciones:
 
 - **`ancient-seas-X.Y.Z.jar`**: un solo archivo para Windows, Linux y macOS. Requiere Java 17 o posterior. Se ejecuta con `java -jar ancient-seas-X.Y.Z.jar`.
 - **Paquetes nativos**: traen su propio Java, así que no hace falta instalarlo. Hay versión para Windows x64 (.zip), Linux x64 (.deb y .tar.gz) y macOS Intel y Apple Silicon (.dmg).
@@ -98,6 +100,7 @@ Las filas inválidas se omiten y se informan con su número; las columnas descon
 
 ## Documentación
 
+- [Sitio de documentación](https://juans-castellanosr.github.io/validation-of-oop/docs/), publicado con el juego en GitHub Pages
 - [Análisis y diseño](docs/analisis-diseno.md)
 - [UML](docs/uml/overview.mmd): vista general y una página por paquete. Cada diagrama se escribe en su archivo Mermaid (`docs/uml/<nombre>.mmd`) y su imagen se genera con Mermaid CLI: `npx @mermaid-js/mermaid-cli -i docs/uml/<nombre>.mmd -o docs/uml/svg/<nombre>.svg`.
 - [Prototipos y comparación](docs/prototipos/comparacion.md); diseño original en [Figma][figma]

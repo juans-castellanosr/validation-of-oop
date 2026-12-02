@@ -1,0 +1,68 @@
+# Where each repository file lands in the site. Columns are separated by a single TAB:
+#   source <TAB> output <TAB> title
+# source: repository-relative path. output: path relative to docs-site/build/site (a page's generated index.html, or
+# the copied asset), or EXCLUDED. title: page title, "-" for assets, or the reason when the output is EXCLUDED.
+# The staging task fails when a file under docs/ is neither mapped nor EXCLUDED here.
+# Inicio
+README.md	wiki/inicio/ancient-seas/index.html	Ancient Seas
+# Guía del usuario
+docs/manual-visitante.md	wiki/guia/manual-visitante/index.html	Manual del visitante
+# Administración
+docs/manual-administrador.md	wiki/administracion/manual-administrador/index.html	Manual del administrador
+# Arquitectura y diseño (the UML pages themselves are hand-written in src/orchid/wiki/arquitectura)
+docs/analisis-diseno.md	wiki/arquitectura/analisis-diseno/index.html	Análisis y diseño
+# Versión web
+docs/publicacion-cheerpj.md	wiki/version-web/publicacion-cheerpj/index.html	Publicación web con CheerpJ
+# Desarrollo
+docs/pruebas-y-cobertura.md	wiki/desarrollo/pruebas-y-cobertura/index.html	Pruebas y cobertura
+# Distribución
+docs/distribucion.md	wiki/distribucion/distribucion/index.html	Distribución
+docs/notas-de-version/v1.1.0.md	wiki/distribucion/notas-v1-1-0/index.html	Notas de la versión 1.1.0 (pendiente de publicar)
+# Recursos del proyecto
+docs/prototipos/comparacion.md	wiki/recursos/prototipos-y-comparacion/index.html	Prototipos y comparación
+docs/fuentes.md	wiki/recursos/fuentes/index.html	Fuentes y licencias
+docs/registro-prompts.md	wiki/recursos/registro-prompts/index.html	Registro de prompts
+# Capturas de pantalla (imágenes de los manuales)
+docs/capturas/01-menu.png	assets/media/capturas/01-menu.png	-
+docs/capturas/02-juego.png	assets/media/capturas/02-juego.png	-
+docs/capturas/03-pausa.png	assets/media/capturas/03-pausa.png	-
+docs/capturas/04-ficha.png	assets/media/capturas/04-ficha.png	-
+docs/capturas/05-ajustes.png	assets/media/capturas/05-ajustes.png	-
+docs/capturas/06-resultados.png	assets/media/capturas/06-resultados.png	-
+docs/capturas/07-confirmacion.png	assets/media/capturas/07-confirmacion.png	-
+docs/capturas/08-pin.png	assets/media/capturas/08-pin.png	-
+docs/capturas/09-catalogo.png	assets/media/capturas/09-catalogo.png	-
+docs/capturas/10-formulario.png	assets/media/capturas/10-formulario.png	-
+# Prototipos de Figma (imágenes de la comparación)
+docs/prototipos/01-menu-principal.png	assets/media/prototipos/01-menu-principal.png	-
+docs/prototipos/02-juego-hud.png	assets/media/prototipos/02-juego-hud.png	-
+docs/prototipos/03-juego-en-pausa.png	assets/media/prototipos/03-juego-en-pausa.png	-
+docs/prototipos/04-ficha-especie.png	assets/media/prototipos/04-ficha-especie.png	-
+docs/prototipos/05-ajustes.png	assets/media/prototipos/05-ajustes.png	-
+docs/prototipos/06-resultados.png	assets/media/prototipos/06-resultados.png	-
+docs/prototipos/07-confirmacion.png	assets/media/prototipos/07-confirmacion.png	-
+docs/prototipos/08-acceso-administracion.png	assets/media/prototipos/08-acceso-administracion.png	-
+docs/prototipos/09-catalogo-administracion.png	assets/media/prototipos/09-catalogo-administracion.png	-
+docs/prototipos/10-formulario-especie.png	assets/media/prototipos/10-formulario-especie.png	-
+# Diagramas UML renderizados (incrustados en las páginas de arquitectura)
+docs/uml/svg/admin.svg	assets/media/uml/admin.svg	-
+docs/uml/svg/app.svg	assets/media/uml/app.svg	-
+docs/uml/svg/catalog.svg	assets/media/uml/catalog.svg	-
+docs/uml/svg/error.svg	assets/media/uml/error.svg	-
+docs/uml/svg/game.svg	assets/media/uml/game.svg	-
+docs/uml/svg/model.svg	assets/media/uml/model.svg	-
+docs/uml/svg/overview.svg	assets/media/uml/overview.svg	-
+docs/uml/svg/persistence.svg	assets/media/uml/persistence.svg	-
+docs/uml/svg/simulation.svg	assets/media/uml/simulation.svg	-
+docs/uml/svg/ui.svg	assets/media/uml/ui.svg	-
+# Fuentes Mermaid: no se alojan, los enlaces apuntan al código en GitHub
+docs/uml/admin.mmd	EXCLUDED	linked to GitHub source
+docs/uml/app.mmd	EXCLUDED	linked to GitHub source
+docs/uml/catalog.mmd	EXCLUDED	linked to GitHub source
+docs/uml/error.mmd	EXCLUDED	linked to GitHub source
+docs/uml/game.mmd	EXCLUDED	linked to GitHub source
+docs/uml/model.mmd	EXCLUDED	linked to GitHub source
+docs/uml/overview.mmd	EXCLUDED	linked to GitHub source
+docs/uml/persistence.mmd	EXCLUDED	linked to GitHub source
+docs/uml/simulation.mmd	EXCLUDED	linked to GitHub source
+docs/uml/ui.mmd	EXCLUDED	linked to GitHub source
