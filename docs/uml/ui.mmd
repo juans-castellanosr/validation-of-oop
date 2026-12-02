@@ -29,6 +29,7 @@ classDiagram
     -sprites : Map~HaloSprites.Key,BufferedImage~
     -cachedPixels : long
     ~paint(g : Graphics2D, radius : double, color : Color) void
+    ~paintGradient(g : Graphics2D, radius : double, color : Color)$ void
     -paintDirect(g : Graphics2D, radius : double, color : Color)$ void
     -rasterize(target : Graphics2D, key : HaloSprites.Key, color : Color)$ BufferedImage
     -sprite(target : Graphics2D, key : HaloSprites.Key, color : Color) BufferedImage

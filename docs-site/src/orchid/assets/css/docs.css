@@ -1,0 +1,25 @@
+.content {
+  overflow-wrap: break-word;
+}
+
+.content h1,
+.content h2,
+.content h3 {
+  overflow-wrap: anywhere;
+}
+
+.content a:not(.anchor),
+.breadcrumb a {
+  color: #2a6f97;
+  text-decoration: underline;
+}
+
+.breadcrumb li {
+  white-space: normal;
+}
+
+.content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
