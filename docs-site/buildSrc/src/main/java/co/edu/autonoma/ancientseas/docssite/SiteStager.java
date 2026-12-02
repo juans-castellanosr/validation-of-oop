@@ -131,10 +131,10 @@ final class SiteStager {
     }
 
     private void stageAsset(PageMapping mapping, Path output) throws IOException {
-        if (!mapping.output().startsWith(ASSET_ROOT)) {
+        Path target = output.resolve(mapping.output()).normalize();
+        if (!target.startsWith(output.resolve(ASSET_ROOT).normalize())) {
             throw new StagingException("Asset output of '" + mapping.source() + "' must be under " + ASSET_ROOT + ": " + mapping.output());
         }
-        Path target = output.resolve(mapping.output());
         requireFreshTarget(target, mapping);
         Files.createDirectories(target.getParent());
         Files.copy(repoRoot.resolve(mapping.source()), target);

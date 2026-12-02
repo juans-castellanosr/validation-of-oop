@@ -81,6 +81,39 @@ class LinkRewriterTest {
     }
 
     @Test
+    void longerFenceIsNotClosedByShorterMarker() {
+        String markdown = "````\n```\n[x](not-mapped.md)\n````";
+        assertEquals(markdown, rewriter.rewrite(markdown, "docs", "page"));
+    }
+
+    @Test
+    void fenceIsNotClosedByOtherCharacterOrTrailingText() {
+        String markdown = "```\n~~~\n```js\n[x](not-mapped.md)\n```";
+        assertEquals(markdown, rewriter.rewrite(markdown, "docs", "page"));
+    }
+
+    @Test
+    void linkAfterClosedFenceIsRewritten() {
+        assertEquals("```\nx\n```\n[g](" + BASE + "wiki/guia/guide)", rewriter.rewrite("```\nx\n```\n[g](guide.md)", "docs", "page"));
+    }
+
+    @Test
+    void doubleBacktickSpanIsUntouched() {
+        String markdown = "a ``[x](not-mapped.md)`` b";
+        assertEquals(markdown, rewriter.rewrite(markdown, "docs", "page"));
+    }
+
+    @Test
+    void linkAfterClosedSpanIsRewritten() {
+        assertEquals("`c` [g](" + BASE + "wiki/guia/guide)", rewriter.rewrite("`c` [g](guide.md)", "docs", "page"));
+    }
+
+    @Test
+    void mismatchedBacktickRunsDoNotFormASpan() {
+        assertThrows(StagingException.class, () -> rewriter.rewrite("`` a ` [x](not-mapped.md)", "docs", "page"));
+    }
+
+    @Test
     void rewritesReferenceDefinitionLine() {
         assertEquals("[ref]: " + BASE + "wiki/guia/guide", rewriter.rewrite("[ref]: guide.md", "docs", "page"));
     }

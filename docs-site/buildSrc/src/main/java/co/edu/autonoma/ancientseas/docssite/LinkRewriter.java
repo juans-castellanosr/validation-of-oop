@@ -9,6 +9,8 @@ final class LinkRewriter {
 
     private static final Pattern INLINE_LINK = Pattern.compile("\\]\\(([^)\\s]+)(\\s+\"[^\"]*\")?\\)");
     private static final Pattern DEFINITION = Pattern.compile("^(\\s{0,3}\\[[^\\]]+\\]:\\s*)(\\S+)(.*)$");
+    private static final Pattern FENCE_OPENER = Pattern.compile("`{3,}|~{3,}");
+    private static final Pattern BACKTICK_RUN = Pattern.compile("`+");
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:.*");
 
     private final PageMappings mappings;
@@ -27,16 +29,27 @@ final class LinkRewriter {
 
     String rewrite(String markdown, String sourceDir, String origin, Map<String, String> sectionPages) {
         String[] lines = markdown.split("\n", -1);
-        boolean inFence = false;
+        String fence = null;
         for (int index = 0; index < lines.length; index++) {
-            String trimmed = lines[index].stripLeading();
-            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
-                inFence = !inFence;
-            } else if (!inFence) {
+            String trimmed = lines[index].strip();
+            if (fence != null) {
+                if (closesFence(trimmed, fence)) {
+                    fence = null;
+                }
+                continue;
+            }
+            Matcher opener = FENCE_OPENER.matcher(lines[index].stripLeading());
+            if (opener.lookingAt()) {
+                fence = opener.group();
+            } else {
                 lines[index] = rewriteLine(lines[index], sourceDir, origin, sectionPages);
             }
         }
         return String.join("\n", lines);
+    }
+
+    private static boolean closesFence(String trimmedLine, String fence) {
+        return trimmedLine.length() >= fence.length() && trimmedLine.chars().allMatch(character -> character == fence.charAt(0));
     }
 
     private String rewriteLine(String line, String sourceDir, String origin, Map<String, String> sectionPages) {
@@ -57,7 +70,29 @@ final class LinkRewriter {
     }
 
     private static boolean isInsideCodeSpan(String line, int position) {
-        return line.substring(0, position).chars().filter(character -> character == '`').count() % 2 == 1;
+        Matcher run = BACKTICK_RUN.matcher(line);
+        while (run.find() && run.start() < position) {
+            int openerEnd = run.end();
+            int closerStart = -1;
+            int closerEnd = -1;
+            Matcher candidate = BACKTICK_RUN.matcher(line);
+            candidate.region(openerEnd, line.length());
+            while (candidate.find()) {
+                if (candidate.group().length() == run.group().length()) {
+                    closerStart = candidate.start();
+                    closerEnd = candidate.end();
+                    break;
+                }
+            }
+            if (closerStart < 0) {
+                return false;
+            }
+            if (position < closerStart) {
+                return true;
+            }
+            run.region(closerEnd, line.length());
+        }
+        return false;
     }
 
     private String resolve(String target, String sourceDir, String origin, Map<String, String> sectionPages) {

@@ -94,6 +94,23 @@ class SiteStagerTest {
         assertTrue(failure.getMessage().contains("other.md"), failure.getMessage());
     }
 
+    @Test
+    void rejectsAssetOutputEscapingTheMediaRoot() throws IOException {
+        write(repo.resolve("docs/escaped.svg"), "<svg/>");
+        write(tsv, MAPPINGS + "docs/escaped.svg\tassets/media/../../escaped.svg\t-\n");
+        StagingException failure = assertThrows(StagingException.class, this::stage);
+        assertTrue(failure.getMessage().contains("escaped.svg"), failure.getMessage());
+        assertFalse(Files.exists(directory.resolve("escaped.svg")));
+    }
+
+    @Test
+    void stagesAssetUnderTheMediaRoot() throws IOException {
+        write(repo.resolve("docs/a.svg"), "<svg/>");
+        write(tsv, MAPPINGS + "docs/a.svg\tassets/media/a.svg\t-\n");
+        stage();
+        assertTrue(Files.isRegularFile(output.resolve("assets/media/a.svg")));
+    }
+
     private void stage() throws IOException {
         new SiteStager(repo, orchid, tsv, BASE, BLOB).stage(output);
     }
