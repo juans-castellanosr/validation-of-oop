@@ -93,6 +93,18 @@ class LinkRewriterTest {
     }
 
     @Test
+    void backtickInInfoStringDoesNotOpenAFence() {
+        assertEquals("```java foo```\n[g](" + BASE + "wiki/guia/guide)",
+                rewriter.rewrite("```java foo```\n[g](guide.md)", "docs", "page"));
+    }
+
+    @Test
+    void tildeFenceInfoStringMayContainBackticks() {
+        String markdown = "~~~ a`b\n[x](not-mapped.md)\n~~~";
+        assertEquals(markdown, rewriter.rewrite(markdown, "docs", "page"));
+    }
+
+    @Test
     void linkAfterClosedFenceIsRewritten() {
         assertEquals("```\nx\n```\n[g](" + BASE + "wiki/guia/guide)", rewriter.rewrite("```\nx\n```\n[g](guide.md)", "docs", "page"));
     }

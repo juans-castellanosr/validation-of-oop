@@ -38,14 +38,19 @@ final class LinkRewriter {
                 }
                 continue;
             }
-            Matcher opener = FENCE_OPENER.matcher(lines[index].stripLeading());
-            if (opener.lookingAt()) {
+            String candidate = lines[index].stripLeading();
+            Matcher opener = FENCE_OPENER.matcher(candidate);
+            if (opensFence(candidate, opener)) {
                 fence = opener.group();
             } else {
                 lines[index] = rewriteLine(lines[index], sourceDir, origin, sectionPages);
             }
         }
         return String.join("\n", lines);
+    }
+
+    private static boolean opensFence(String line, Matcher opener) {
+        return opener.lookingAt() && (opener.group().charAt(0) != '`' || line.indexOf('`', opener.end()) < 0);
     }
 
     private static boolean closesFence(String trimmedLine, String fence) {
