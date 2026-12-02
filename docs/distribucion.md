@@ -2,7 +2,7 @@
 
 ## Qué se publica
 
-Todavía no hay ninguna versión publicada en GitHub (Releases); el proceso que las crea se describe en «Cómo se publica una versión». Cada versión publicada incluirá estos archivos:
+Las versiones se publican en GitHub Releases (<https://github.com/juans-castellanosr/validation-of-oop/releases>) mediante el proceso descrito en «Cómo se publica una versión». Cada versión publicada incluye estos archivos:
 
 | Archivo | Para qué sistema | Necesita Java |
 | --- | --- | --- |

@@ -8,9 +8,9 @@ También se puede jugar en el navegador, sin instalar Java, en <https://juans-ca
 
 ## Descargar y jugar
 
-Todavía no hay ninguna versión publicada en la página de versiones (Releases) del repositorio. Mientras tanto, el juego se puede jugar en el navegador o compilar desde el código, como explica [Compilar, probar y ejecutar](#compilar-probar-y-ejecutar).
+Las versiones se publican en la página de versiones (Releases) del repositorio: <https://github.com/juans-castellanosr/validation-of-oop/releases>. El juego también se puede jugar en el navegador o compilar desde el código, como explica [Compilar, probar y ejecutar](#compilar-probar-y-ejecutar).
 
-Cada versión que se publique allí traerá dos opciones:
+Cada versión publicada trae dos opciones:
 
 - **`ancient-seas-X.Y.Z.jar`**: un solo archivo para Windows, Linux y macOS. Requiere Java 17 o posterior. Se ejecuta con `java -jar ancient-seas-X.Y.Z.jar`.
 - **Paquetes nativos**: traen su propio Java, así que no hace falta instalarlo. Hay versión para Windows x64 (.zip), Linux x64 (.deb y .tar.gz) y macOS Intel y Apple Silicon (.dmg).
