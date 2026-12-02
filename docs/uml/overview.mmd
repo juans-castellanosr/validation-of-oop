@@ -169,9 +169,14 @@ classDiagram
     class ResumableRandom
   }
   namespace ui {
+    class AnimationClock
     class BodyKit
     class BodyKit_Palette["BodyKit.Palette"] {
       <<record>>
+    }
+    class BusyTask
+    class BusyTask_Work["BusyTask.Work"] {
+      <<interface>>
     }
     class CatalogAdminActions {
       <<interface>>
@@ -199,6 +204,10 @@ classDiagram
       <<enumeration>>
     }
     class GameScreen_OceanView["GameScreen.OceanView"]
+    class HaloSprites
+    class HaloSprites_Key["HaloSprites.Key"] {
+      <<record>>
+    }
     class HudBar
     class HudBar_Caption["HudBar.Caption"] {
       <<record>>
@@ -310,6 +319,7 @@ classDiagram
   GameScreen --> HudBar : hud
   GameScreen --> GameScreen_OceanView : ocean
   GameScreen --> GameEngine : engine
+  GameScreen --> AnimationClock : clock
   GameScreen_Direction --> Vector2 : vector
   GameSession "1" *-- Ocean : ocean
   GameSession --> PlayerCreature : player
@@ -325,6 +335,7 @@ classDiagram
   GameSnapshot --> "*" Vector2 : food
   GameSnapshot --> Vector2 : current
   AncientSeasException <|-- HabitatViolationException
+  HaloSprites --> "*" HaloSprites_Key : sprites
   HudBar --> GameSnapshot : snapshot
   Creature <|-- Hunter
   SaveGameException <|-- IncompatibleSaveException
@@ -342,6 +353,7 @@ classDiagram
   AirBreather <|.. MarineReptile
   MarineReptile "1" *-- Lungs : lungs
   MenuScreen --> OceanRenderer : renderer
+  MenuScreen --> AnimationClock : clock
   Surroundings <|.. Ocean
   Ocean --> ResumableRandom : random
   Ocean --> "*" Species : residents
@@ -353,6 +365,7 @@ classDiagram
   EnvironmentEvent <|-- OceanCurrent
   OceanRenderer --> OceanScenery : scenery
   OceanRenderer --> "*" OceanRenderer_Look : looks
+  OceanRenderer --> HaloSprites : halos
   Creature <|-- PlayerCreature
   AirBreather <|.. PlayerCreature
   PlayerCreature "1" *-- Lungs : lungs
@@ -363,6 +376,7 @@ classDiagram
   ResultsDialog --> ResultsDialog_Choice : choice
   ResultsDialog_Banner --> GameStatus : outcome
   ResultsDialog_Banner --> GrowthStage : stage
+  ResultsDialog_Banner --> AnimationClock : clock
   ResumeAttempt --> "0..1" GameSession : session
   AncientSeasException <|-- SaveGameException
   Creature <|-- SchoolingFish
