@@ -5,7 +5,6 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import javax.swing.JComponent;
 
-/** Draws the ocean scene in a Swing component on the event dispatch thread, as the desktop edition does. */
 final class LocalOceanDisplay implements OceanDisplay {
 
     private final OceanScene scene = new OceanScene();

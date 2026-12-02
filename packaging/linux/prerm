@@ -1,6 +1,4 @@
 #!/bin/sh
-# prerm for ancient-seas. Replaces jpackage's template so that removing a menu entry that was never created, or
-# that the system cannot change, never blocks uninstalling the game.
 set -e
 
 case "$1" in

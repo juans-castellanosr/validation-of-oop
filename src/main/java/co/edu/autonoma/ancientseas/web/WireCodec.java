@@ -203,8 +203,10 @@ public final class WireCodec {
         return c;
     }
 
+    private static final String EMPTY_TEXT = "~";
+
     private static String text(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+        return s.isEmpty() ? EMPTY_TEXT : URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
     private static Writer put(StringBuilder b, Object value) {
@@ -234,7 +236,8 @@ public final class WireCodec {
         }
 
         String text() {
-            return URLDecoder.decode(word(), StandardCharsets.UTF_8);
+            String word = word();
+            return word.equals(EMPTY_TEXT) ? "" : URLDecoder.decode(word, StandardCharsets.UTF_8);
         }
 
         double number() {

@@ -41,10 +41,7 @@ public record Vector2(double x, double y) {
     }
 
     /**
-     * Returns the Euclidean length. It uses {@code sqrt(x² + y²)} rather than {@code Math.hypot}: game vectors are
-     * bounded by the ocean's size, so hypot's protection against overflow and underflow buys nothing, while its
-     * software implementation took about three quarters of each simulation step (the nearest-prey and
-     * nearest-threat searches measure every pair of entities), and far more in the browser runtime.
+     * Returns the Euclidean length.
      *
      * @return the length
      */
@@ -53,7 +50,7 @@ public record Vector2(double x, double y) {
     }
 
     /**
-     * Returns the distance to another point; see {@link #length()} for why it does not use {@code Math.hypot}.
+     * Returns the distance to another point.
      *
      * @param o the other point
      * @return the Euclidean distance

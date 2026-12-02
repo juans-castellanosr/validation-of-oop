@@ -169,8 +169,8 @@ public final class WorkerGameHost {
                 case "PAUSE_Q" -> control.pauseIfRunning().thenAccept(paused -> reply("REPLY", seq, paused ? "1" : "0"));
                 case "MEMENTO_Q" -> control.memento().thenAccept(m -> reply("REPLY", seq, m.map(this::xml).orElse("")));
                 case "RESULT_Q" -> {
-                    String[] args = payload.split("\n", 2);
-                    control.result(args[0], LocalDateTime.parse(args[1]))
+                    int cut = payload.lastIndexOf('\n');
+                    control.result(payload.substring(0, cut), LocalDateTime.parse(payload.substring(cut + 1)))
                             .thenAccept(r -> reply("REPLY", seq, r.map(WireCodec::score).orElse("")));
                 }
                 case "MSG" -> scene.showMessage(payload);
@@ -194,13 +194,6 @@ public final class WorkerGameHost {
         }
     }
 
-    /**
-     * Exercises the hand-off path once while the worker has nothing else to do, so the first real game does
-     * not pay for loading and compiling the XML, restore and drawing code. Uses the catalog bundled in the
-     * JAR and keeps nothing. The steps run in the order the first frame needs them; messages that only
-     * configure the worker are handled between steps, and a game hand-off stops the warm-up so an early
-     * «Jugar» or a restart after a failure is served at once (whatever was not warmed loads on first use).
-     */
     private void warmUp() {
         long t0 = System.nanoTime();
         StringBuilder steps = new StringBuilder();
@@ -236,7 +229,6 @@ public final class WorkerGameHost {
         return !early.isEmpty();
     }
 
-    /** The warm-up's steps; each loads and compiles one part of the hand-off path. */
     private static final class WarmUp {
         private SpeciesCatalog bundled;
         private GameSession sample;
@@ -358,13 +350,10 @@ public final class WorkerGameHost {
             control.shutdown();
             control = null;
         }
+        engineMessages.clear();
         applied.clear();
     }
 
-    /**
-     * A command the game thread has applied, with the snapshot that was current when it was applied: the first
-     * frame showing any other snapshot is the first to reflect the command.
-     */
     private record AppliedCommand(int seq, GameSnapshot before) {
     }
 

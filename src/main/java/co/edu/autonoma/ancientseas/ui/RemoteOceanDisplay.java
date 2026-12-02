@@ -14,11 +14,6 @@ import java.awt.event.HierarchyEvent;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 
-/**
- * The browser edition's ocean area: an empty Swing component that keeps receiving keyboard and mouse input,
- * with the worker's canvas laid exactly over it. Its bounds and visibility follow the component, and scene
- * requests (messages, reduced motion, reset) go to the worker, which draws the scene.
- */
 final class RemoteOceanDisplay implements OceanDisplay {
 
     private final WorkerChannel channel;

@@ -11,11 +11,6 @@ import java.awt.Graphics2D;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/**
- * Everything drawn in the ocean area of a game: the ocean and its creatures, the feedback effects, the
- * message banner and the key hints. It is the one drawing stack of the game, whether the picture goes to a
- * Swing component or, in the browser, to a canvas owned by the worker that runs the game.
- */
 final class OceanScene {
 
     private static final double MESSAGE_SECONDS = 4.0;
@@ -24,16 +19,10 @@ final class OceanScene {
 
     private final OceanRenderer renderer;
 
-    /** Creates a scene drawn with Java2D, as on the desktop. */
     OceanScene() {
         this(false);
     }
 
-    /**
-     * Creates a scene.
-     *
-     * @param canvasTarget whether its frames are recorded for a browser canvas, which draws gradients natively
-     */
     OceanScene(boolean canvasTarget) {
         this.renderer = new OceanRenderer(canvasTarget);
     }

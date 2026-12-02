@@ -1,6 +1,3 @@
-// Distribution and summary math of the game worker's capture, loaded by the worker with importScripts and by
-// web/tests/metrics.test.mjs. Nothing here spreads a growing array into function arguments: soak runs collect tens of
-// thousands of samples, and Math.max(...samples) overflowed the stack at about 100 000 samples in a worker.
 function mean(samples) {
   if (!samples.length) return null;
   let sum = 0;
@@ -21,7 +18,6 @@ function collect(sessions, key) {
 function captureSummary(sessions, counters) {
   const secs = sessions.reduce((t, x) => t + Math.max(0, x.end - x.warmEnd), 0) / 1000;
   const sum = k => sessions.reduce((t, x) => t + x[k], 0);
-  // One simulation tick is 1/60 s of game time; ticks per second of RUNNING time measure the engine's pace.
   const simSeconds = sessions.reduce((t, x) => t + (x.simStart === null || x.simStart === undefined ? 0 : x.simEnd - x.simStart), 0);
   return { runningSeconds: +secs.toFixed(1), sessions: sessions.length, simTicksPerS: secs ? simSeconds * 60 / secs : null,
     displayRafPerS: secs ? sum('raf') / secs : null, framesDrawnPerS: secs ? sum('drawn') / secs : null,

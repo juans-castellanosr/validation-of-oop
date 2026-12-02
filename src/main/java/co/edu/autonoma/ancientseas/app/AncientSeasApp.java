@@ -71,6 +71,7 @@ public final class AncientSeasApp {
                     UiScale.apply(services.settings().interfaceSize().scale());
                     (Boolean.getBoolean("ancientseas.gameWorker") ? MainWindow.withGameWorker(services)
                             : new MainWindow(services)).open();
+                    LOG.info("Main window opened");
                     UiProbe.startIfEnabled();
                 } catch (RuntimeException e) {
                     LOG.log(Level.SEVERE, "The main window could not be created", e);
