@@ -310,7 +310,7 @@
         status.textContent = workerFailure ?? (LAB ? 'Ancient Seas (modo laboratorio' + (WORKER ? ': juego en Web Worker).' : ', sin Web Worker).')
           : 'Ancient Seas se ejecuta en esta página. La primera carga puede tardar hasta un minuto.');
         const exitCode = await cheerpjRunJar(jarPath, dataFolder);
-        worker?.terminate(); worker = null;
+        discardWorker();
         status.textContent = workerFailure ?? (exitCode === 0
           ? 'Ancient Seas se cerró. Recarga la página para volver a jugar.'
           : `Ancient Seas se detuvo por un error (código ${exitCode}). Recarga la página para intentarlo de nuevo.`);

@@ -40,6 +40,7 @@ public final class RemoteGameControl implements GameControl {
     private volatile boolean stopped;
     private volatile int restarts;
     private final String newGameSettings;
+    private final Object lifecycle = new Object();
 
     /**
      * Hands a game to the worker and starts it there.
@@ -100,16 +101,18 @@ public final class RemoteGameControl implements GameControl {
 
     private void restartFromCheckpoint() {
         channel.failPending("The game worker was restarted");
-        if (stopped || latest.status().isFinal()) {
-            return;
-        }
-        restarts++;
-        LOG.warning("Game worker restarted; continuing the game from the last checkpoint");
-        channel.send("INIT", catalogCsv);
-        if (checkpoint == null && newGameSettings != null) {
-            channel.send("NEW", newGameSettings);
-        } else {
-            channel.send("START", () -> checkpoint);
+        synchronized (lifecycle) {
+            if (stopped || latest.status().isFinal()) {
+                return;
+            }
+            restarts++;
+            LOG.warning("Game worker restarted; continuing the game from the last checkpoint");
+            channel.send("INIT", catalogCsv);
+            if (checkpoint == null && newGameSettings != null) {
+                channel.send("NEW", newGameSettings);
+            } else {
+                channel.send("START", () -> checkpoint);
+            }
         }
     }
 
@@ -183,9 +186,11 @@ public final class RemoteGameControl implements GameControl {
 
     @Override
     public void shutdown() {
-        if (!stopped) {
-            stopped = true;
-            channel.send("STOP", "");
+        synchronized (lifecycle) {
+            if (!stopped) {
+                stopped = true;
+                channel.send("STOP", "");
+            }
         }
     }
 }
